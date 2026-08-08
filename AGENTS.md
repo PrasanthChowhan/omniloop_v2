@@ -27,12 +27,11 @@ Require human approval before:
 - commiting to git
 
 ## Verification
-After changes, you MUST:
-1. Run formatting.
-2. Run linting.
-3. Run type checking or compilation.
-4. Run tests.
-5. Report results before concluding.
+Run only the checks that apply to the files you changed:
+- Formatting (if formatting rules exist)
+- Linting (if linting is configured)
+- Type checking or compilation (if applicable)
+- Tests relevant to the affected area (or the full test suite for broad changes)
 
 ## Deeper Documentation
 - [Architecture Details](./ARCHITECTURE.md)
