@@ -7,9 +7,11 @@ export class PlannerService {
   private session: any;
   private modelRuntime: ModelRuntime | null = null;
   private workspacePath: string;
+  private useWorkspaceResources: boolean;
 
-  constructor(workspacePath: string = process.cwd()) {
+  constructor(workspacePath: string = process.cwd(), useWorkspaceResources: boolean = false) {
     this.workspacePath = workspacePath;
+    this.useWorkspaceResources = useWorkspaceResources;
   }
 
   /**
@@ -28,6 +30,10 @@ export class PlannerService {
       cwd: this.workspacePath,
       agentDir: getAgentDir(),
       systemPromptOverride: () => loadPrompt(this.workspacePath, 'planner.system.md'),
+      noContextFiles: !this.useWorkspaceResources,
+      noSkills: !this.useWorkspaceResources,
+      noPromptTemplates: !this.useWorkspaceResources,
+      noThemes: !this.useWorkspaceResources,
     });
     await loader.reload();
 

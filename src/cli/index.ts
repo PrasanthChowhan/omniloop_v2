@@ -19,9 +19,10 @@ Usage:
   npx ts-node src/cli/index.ts "<task_description>" [options]
 
 Options:
-  --plan             Run only the Planner & Critique loop to generate plan.md without execution.
-  --image <name>     Specify the Docker sandbox image to use (overrides auto-detection).
-  --help, -h         Show this help message.
+  --plan                     Run only the Planner & Critique loop to generate plan.md without execution.
+  --image <name>             Specify the Docker sandbox image to use (overrides auto-detection).
+  --use-workspace-resources  Enable loading workspace context files (e.g. AGENTS.md), skills, and prompt templates (default: off).
+  --help, -h                 Show this help message.
 `);
 }
 
@@ -34,6 +35,7 @@ async function main() {
   }
 
   const isPlanOnly = args.includes('--plan');
+  const useWorkspaceResources = args.includes('--use-workspace-resources');
 
   // Parse Docker image option
   let customDockerImage: string | undefined;
@@ -83,8 +85,8 @@ async function main() {
   // ==========================================
   console.log('\n--- Phase 1: Planning & Critique ---');
 
-  const planner = new PlannerService(workspacePath);
-  const critique = new CritiqueService(workspacePath);
+  const planner = new PlannerService(workspacePath, useWorkspaceResources);
+  const critique = new CritiqueService(workspacePath, useWorkspaceResources);
 
   let planContent = '';
   let loopCount = 0;
@@ -141,7 +143,7 @@ async function main() {
     customDockerImage || process.env.DOCKER_IMAGE || detectProjectImage(workspacePath);
   console.log(`Using Docker sandbox image: ${resolvedDockerImage}`);
 
-  const developer = new DeveloperService(workspacePath, resolvedDockerImage);
+  const developer = new DeveloperService(workspacePath, resolvedDockerImage, useWorkspaceResources);
 
   try {
     if (hasLangfuse) {

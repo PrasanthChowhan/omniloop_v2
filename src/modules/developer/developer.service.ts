@@ -12,12 +12,18 @@ export class DeveloperService {
   private dockerService: DockerService;
   private sessionLog: SessionLog;
   private logPath: string;
+  private useWorkspaceResources: boolean;
 
-  constructor(workspacePath: string = process.cwd(), image?: string) {
+  constructor(
+    workspacePath: string = process.cwd(),
+    image?: string,
+    useWorkspaceResources: boolean = false
+  ) {
     this.workspacePath = workspacePath;
     this.dockerService = new DockerService({ workspacePath, image });
     this.logPath = path.join(this.workspacePath, 'session-log.json');
     this.sessionLog = this.loadOrCreateSessionLog();
+    this.useWorkspaceResources = useWorkspaceResources;
   }
 
   /**
@@ -98,6 +104,10 @@ export class DeveloperService {
         cwd: this.workspacePath,
         agentDir: getAgentDir(),
         systemPromptOverride: () => loadPrompt(this.workspacePath, 'developer.system.md'),
+        noContextFiles: !this.useWorkspaceResources,
+        noSkills: !this.useWorkspaceResources,
+        noPromptTemplates: !this.useWorkspaceResources,
+        noThemes: !this.useWorkspaceResources,
       });
       await loader.reload();
 

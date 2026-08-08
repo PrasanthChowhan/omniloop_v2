@@ -2,20 +2,22 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { loadPrompt, renderPrompt } from '../src/utils/prompt.util';
 
+import * as os from 'os';
+
 describe('Prompt Utilities', () => {
-  const testWorkspace = path.join(__dirname, 'test_workspace_prompts');
+  let testWorkspace: string;
 
   beforeEach(() => {
-    // Clean up test workspace if it exists
-    if (fs.existsSync(testWorkspace)) {
-      fs.rmSync(testWorkspace, { recursive: true, force: true });
-    }
-    fs.mkdirSync(testWorkspace, { recursive: true });
+    testWorkspace = fs.mkdtempSync(path.join(os.tmpdir(), 'test-workspace-prompts-'));
   });
 
   afterEach(() => {
-    if (fs.existsSync(testWorkspace)) {
-      fs.rmSync(testWorkspace, { recursive: true, force: true });
+    try {
+      if (fs.existsSync(testWorkspace)) {
+        fs.rmSync(testWorkspace, { recursive: true, force: true });
+      }
+    } catch (e) {
+      // Ignore cleanup error on Windows if locked
     }
   });
 

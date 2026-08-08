@@ -30,4 +30,5 @@ Please generate your plan using the following strict structure:
 ### Phase 3: Edge Cases & Security
 *   Identify at least 3 potential bottlenecks, edge cases, or security flaws in this plan and explain how they will be mitigated.
 
-Do NOT start writing code or executing the implementation. Focus ONLY on planning.
+
+Do NOT start writing code or executing the implementation. Focus ONLY on planning and write response in plan.md.

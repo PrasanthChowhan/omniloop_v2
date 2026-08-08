@@ -4,9 +4,11 @@ import { loadPrompt, renderPrompt } from '../../utils/prompt.util';
 
 export class CritiqueService {
   private workspacePath: string;
+  private useWorkspaceResources: boolean;
 
-  constructor(workspacePath: string = process.cwd()) {
+  constructor(workspacePath: string = process.cwd(), useWorkspaceResources: boolean = false) {
     this.workspacePath = workspacePath;
+    this.useWorkspaceResources = useWorkspaceResources;
   }
 
   /**
@@ -22,6 +24,10 @@ export class CritiqueService {
       cwd: this.workspacePath,
       agentDir: getAgentDir(),
       systemPromptOverride: () => loadPrompt(this.workspacePath, 'critique.system.md'),
+      noContextFiles: !this.useWorkspaceResources,
+      noSkills: !this.useWorkspaceResources,
+      noPromptTemplates: !this.useWorkspaceResources,
+      noThemes: !this.useWorkspaceResources,
     });
     await loader.reload();
 
