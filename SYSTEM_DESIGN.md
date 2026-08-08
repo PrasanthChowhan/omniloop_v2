@@ -1,0 +1,36 @@
+# System Design
+
+## Runtime Architecture
+- **Environment:** Node.js CLI tool.
+- **Execution Model:** In-process logic interacting with external containerized sandboxes (e.g., Docker) for untrusted tool execution.
+
+## Services/Modules
+- **CLI Parser:** Uses `process.argv` for lightweight argument handling.
+- **Planner Service:** Manages the stateful "Warm Planner".
+- **Critique Service:** Manages the stateless "Fresh Critique" evaluation.
+- **Developer Service:** Orchestrates the "Ralph Loop".
+- **Sandbox Manager:** Interacts with the container daemon to spin up and tear down execution environments.
+
+## Interfaces
+- **Pi Agent SDK:** Utilized strictly as an in-process library `@earendil-works/pi-coding-agent`.
+- **Langfuse API:** Receives telemetry, traces, and LLM generation metrics.
+
+## Protocols
+- Local inter-process communication (or Docker API) for sandbox interactions.
+- HTTP/REST for external LLM inference and telemetry endpoints.
+
+## Persistence Model
+- Local file system for intermediate state (e.g., `plan.md`).
+- Langfuse cloud for session traces and evaluation scores.
+
+## Deployment Assumptions
+- Distributed as an npm package or local CLI executable.
+- Requires Docker (or compatible container runtime) installed on the host machine.
+
+## Integration Boundaries
+- Network egress is required for LLM API calls and Langfuse telemetry.
+- File system access is restricted to the target workspace directory.
+
+## Further Reading
+- [Architectural Decisions](./docs/decisions/)
+- [Architecture Details](./ARCHITECTURE.md)
