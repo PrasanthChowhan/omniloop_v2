@@ -2,8 +2,10 @@
 
 import * as dotenv from 'dotenv';
 import * as path from 'path';
+import * as fs from 'fs';
 import { PlannerService } from '../modules/planner/planner.service';
 import { CritiqueService } from '../modules/critique/critique.service';
+import { ExtractorService } from '../modules/planner/extractor.service';
 import { DeveloperService } from '../modules/developer/developer.service';
 import { LangfuseIntegration } from '../infrastructure/langfuse.integration';
 import { detectProjectImage } from '../utils/project.util';
@@ -123,6 +125,29 @@ async function main() {
     }
 
     console.log(`\nFinal implementation plan written to: ${path.join(workspacePath, 'plan.md')}`);
+
+    console.log('Extracting structured task list from plan...');
+    const extractor = new ExtractorService(workspacePath, useWorkspaceResources);
+    const tasks = await extractor.extractTasks(planContent, (s) => bindTelemetry(s, 'Extractor'));
+
+    const omniloopDir = path.join(workspacePath, '.omniloop');
+    if (!fs.existsSync(omniloopDir)) {
+      fs.mkdirSync(omniloopDir, { recursive: true });
+    }
+
+    const sessionState = {
+      sessionId: `sess_${Date.now()}`,
+      task: taskDescription,
+      steps: tasks,
+      planPath: 'plan.md',
+      status: 'executing',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    const sessionPath = path.join(omniloopDir, 'session.json');
+    fs.writeFileSync(sessionPath, JSON.stringify(sessionState, null, 2), 'utf8');
+    console.log(`Structured session state written to: ${sessionPath}`);
 
     if (isPlanOnly) {
       console.log('Plan-only mode complete. Exiting.');

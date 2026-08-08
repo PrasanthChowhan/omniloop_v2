@@ -13,6 +13,7 @@ export interface TaskStep {
   status: 'pending' | 'in_progress' | 'completed' | 'failed';
   result?: string;
   error?: string;
+  targetFiles?: string[];
 }
 
 export interface SessionLog {
