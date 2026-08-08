@@ -8,7 +8,7 @@ export class TemplateService {
   public processTemplate(entity: TemplateEntity): TemplateEntity {
     return {
       ...entity,
-      name: `${entity.name} (Processed)`
+      name: `${entity.name} (Processed)`,
     };
   }
 }
