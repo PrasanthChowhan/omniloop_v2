@@ -1,7 +1,12 @@
-We have an approved plan.md:
+We are executing a task as part of an approved plan.md:
 
+### Approved Plan
 ```markdown
 {{planContent}}
 ```
 
-Please break this plan down, document the execution steps in session-log.json if not already done, and execute the steps. Remember to use sandbox_run_command for running commands and ask_user when in doubt.
+### Your Current Task
+ID: {{taskId}}
+Description: {{taskDescription}}
+
+Please execute this task. Use `sandbox_run_command` to execute commands (like compilation, tests, etc.) inside the container. When the task is complete and verified, call `update_task_status` to mark it as 'completed'.

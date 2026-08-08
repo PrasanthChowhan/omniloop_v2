@@ -7,6 +7,7 @@ This document defines the code placement, boundaries, and structure of the repos
 ```
 ├── .agents/          # Workspace-specific AI configurations
 ├── docs/             # Tier 2 detailed documentation
+├── prompts/          # Developer agent system and user prompt templates
 ├── resources/        # External resources and raw references
 ├── src/              # Application source code
 │   ├── cli/          # Command-line interface entry points
@@ -14,7 +15,8 @@ This document defines the code placement, boundaries, and structure of the repos
 │   ├── infrastructure/# External platform integrations
 │   ├── modules/      # Domain-specific logic and services
 │   └── utils/        # Shared pure functions and helpers
-└── tests/            # Test suites
+├── test/             # Sandbox execution workspace (agent-generated output; git-ignored except task fixtures)
+└── tests/            # Unit test suites
 ```
 
 ## File Placement Decisions & Responsibilities
@@ -26,6 +28,8 @@ This document defines the code placement, boundaries, and structure of the repos
 | `src/infrastructure/` | Wrappers & adapters for 3rd-party services and APIs.          | `langfuse.integration.ts`, `docker.service.ts` |
 | `src/modules/`        | Bounded business context logic and service orchestration.     | `planner/planner.service.ts`                   |
 | `src/utils/`          | Reusable pure utility functions and formatting helpers.       | `project.util.ts`, `prompt.util.ts`            |
+| `prompts/`            | Markdown prompt templates for each agent role.                | `developer.system.md`, `developer.user.md`     |
+| `test/`               | Sandbox execution workspace. All agent output is git-ignored. Task fixture files (e.g., `dummy-tasks.json`) are tracked. | `dummy-tasks.json`                    |
 | `tests/`              | Unit, integration, and end-to-end test suites.                | `planner.service.test.ts`                      |
 
 ## Layer Constraints & Coding Contracts

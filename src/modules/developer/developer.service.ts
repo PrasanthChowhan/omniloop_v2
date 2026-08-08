@@ -4,25 +4,24 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as readline from 'readline';
 import { DockerService } from '../../infrastructure/docker.service';
-import { SessionLog } from '../../domain/session.types';
+import { TaskStep } from '../../domain/session.types';
 import { loadPrompt, renderPrompt } from '../../utils/prompt.util';
 
 export class DeveloperService {
   private workspacePath: string;
   private dockerService: DockerService;
-  private sessionLog: SessionLog;
-  private logPath: string;
+  private sessionPath: string;
   private useWorkspaceResources: boolean;
 
   constructor(
     workspacePath: string = process.cwd(),
     image?: string,
-    useWorkspaceResources: boolean = false
+    useWorkspaceResources: boolean = false,
+    sessionPath?: string
   ) {
     this.workspacePath = workspacePath;
     this.dockerService = new DockerService({ workspacePath, image });
-    this.logPath = path.join(this.workspacePath, 'session-log.json');
-    this.sessionLog = this.loadOrCreateSessionLog();
+    this.sessionPath = sessionPath || path.join(this.workspacePath, '.omniloop', 'session.json');
     this.useWorkspaceResources = useWorkspaceResources;
   }
 
@@ -44,34 +43,44 @@ export class DeveloperService {
   }
 
   /**
-   * Loads the session log or creates a new one.
+   * Loads the session state.
    */
-  private loadOrCreateSessionLog(): SessionLog {
-    if (fs.existsSync(this.logPath)) {
+  private loadSession(): any {
+    if (fs.existsSync(this.sessionPath)) {
       try {
-        return JSON.parse(fs.readFileSync(this.logPath, 'utf8'));
+        return JSON.parse(fs.readFileSync(this.sessionPath, 'utf8'));
       } catch (e) {
-        // Fall back to new log
+        throw new Error(`Failed to parse session file: ${this.sessionPath}`);
       }
     }
-
-    const newLog: SessionLog = {
-      sessionId: `dev-${Date.now()}`,
-      task: '',
-      steps: [],
-      planPath: path.join(this.workspacePath, 'plan.md'),
-      status: 'planning',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    this.saveSessionLog(newLog);
-    return newLog;
+    throw new Error(`Session file not found: ${this.sessionPath}`);
   }
 
-  private saveSessionLog(log: SessionLog = this.sessionLog): void {
-    this.sessionLog = log;
-    this.sessionLog.updatedAt = new Date().toISOString();
-    fs.writeFileSync(this.logPath, JSON.stringify(this.sessionLog, null, 2), 'utf8');
+  /**
+   * Saves the session state.
+   */
+  private saveSession(sessionState: any): void {
+    sessionState.updatedAt = new Date().toISOString();
+    fs.writeFileSync(this.sessionPath, JSON.stringify(sessionState, null, 2), 'utf8');
+  }
+
+  /**
+   * Updates task status in the session state.
+   */
+  private updateTaskStatus(
+    taskId: string,
+    status: 'pending' | 'in_progress' | 'completed' | 'failed',
+    result?: string,
+    error?: string
+  ): void {
+    const sessionState = this.loadSession();
+    const task = sessionState.steps.find((t: any) => t.id === taskId);
+    if (task) {
+      task.status = status;
+      if (result !== undefined) task.result = result;
+      if (error !== undefined) task.error = error;
+      this.saveSession(sessionState);
+    }
   }
 
   /**
@@ -79,12 +88,10 @@ export class DeveloperService {
    */
   public async executePlan(
     taskDescription: string,
-    bindTelemetry?: (session: any) => void
+    bindTelemetry?: (session: any, taskName: string) => void,
+    isStreaming: boolean = false,
+    noEdit: boolean = false
   ): Promise<void> {
-    this.sessionLog.task = taskDescription;
-    this.sessionLog.status = 'executing';
-    this.saveSessionLog();
-
     console.log('Spinning up Docker container sandbox...');
     await this.dockerService.start();
     console.log(`Docker sandbox running in container: ${this.dockerService.getContainerName()}`);
@@ -99,17 +106,6 @@ export class DeveloperService {
         getAgentDir,
       } = await eval("import('@earendil-works/pi-coding-agent')");
       const modelRuntime = await ModelRuntime.create();
-
-      const loader = new DefaultResourceLoader({
-        cwd: this.workspacePath,
-        agentDir: getAgentDir(),
-        systemPromptOverride: () => loadPrompt(this.workspacePath, 'developer.system.md'),
-        noContextFiles: !this.useWorkspaceResources,
-        noSkills: !this.useWorkspaceResources,
-        noPromptTemplates: !this.useWorkspaceResources,
-        noThemes: !this.useWorkspaceResources,
-      });
-      await loader.reload();
 
       // Custom tool to run commands inside the sandbox container
       const sandboxRunCommandTool = defineTool({
@@ -136,63 +132,162 @@ export class DeveloperService {
         },
       });
 
-      // Custom tool to ask user questions
-      const askUserTool = defineTool({
-        name: 'ask_user',
-        label: 'Ask User',
+      // Custom tool to update task status
+      const updateTaskStatusTool = defineTool({
+        name: 'update_task_status',
+        label: 'Update Task Status',
         description:
-          'Prompt the user for clarification when encountering ambiguity or requiring inputs.',
+          'Update the status of the current task. Call this with "completed" when you have verified the task is done, or "failed" if you cannot complete it.',
         parameters: Type.Object({
-          question: Type.String({ description: 'The clarifying question to present to the user.' }),
+          taskId: Type.String({ description: 'The ID of the task being updated.' }),
+          status: Type.Union([Type.Literal('completed'), Type.Literal('failed')], {
+            description: 'The final status of the task.',
+          }),
+          result: Type.Optional(Type.String({ description: 'Details of what was achieved.' })),
+          error: Type.Optional(Type.String({ description: 'Error details if the task failed.' })),
         }),
         execute: async (_toolCallId: string, params: any) => {
-          const question = (params as any).question || '';
-          const answer = await this.askUserInCli(question);
+          const taskId = (params as any).taskId;
+          const status = (params as any).status;
+          const result = (params as any).result || '';
+          const error = (params as any).error || '';
+          this.updateTaskStatus(taskId, status, result, error);
           return {
-            content: [{ type: 'text', text: `User feedback: "${answer}"` }],
+            content: [{ type: 'text', text: `Task ${taskId} status updated to ${status}.` }],
             details: {},
           };
         },
       });
 
-      const { session } = await createAgentSession({
-        cwd: this.workspacePath,
-        modelRuntime,
-        tools: ['read', 'write', 'edit', 'grep', 'find'], // basic file operations on host workspace (mounted in container)
-        customTools: [sandboxRunCommandTool, askUserTool],
-        sessionManager: SessionManager.inMemory(),
-        resourceLoader: loader,
-      });
+      console.log('Orchestrating task execution loop...');
 
-      if (bindTelemetry) {
-        bindTelemetry(session);
+      // eslint-disable-next-line no-constant-condition
+      while (true) {
+        const sessionState = this.loadSession();
+        const nextTask = sessionState.steps.find(
+          (t: TaskStep) => t.status === 'pending' || t.status === 'in_progress'
+        );
+
+        if (!nextTask) {
+          console.log('\nAll tasks completed successfully.');
+          sessionState.status = 'completed';
+          this.saveSession(sessionState);
+          break;
+        }
+
+        console.log(`\nExecuting Task ${nextTask.id}: "${nextTask.description}"`);
+        this.updateTaskStatus(nextTask.id, 'in_progress');
+
+        let attempts = 0;
+        const maxRetries = 3;
+        let success = false;
+
+        while (attempts < maxRetries) {
+          attempts++;
+          console.log(`Attempt ${attempts}/${maxRetries} for Task ${nextTask.id}...`);
+
+          const codebaseRoot = path.resolve(__dirname, '../../..');
+          const loader = new DefaultResourceLoader({
+            cwd: this.workspacePath,
+            agentDir: getAgentDir(),
+            systemPromptOverride: () => loadPrompt(codebaseRoot, 'developer.system.md'),
+            noContextFiles: !this.useWorkspaceResources,
+            noSkills: !this.useWorkspaceResources,
+            noPromptTemplates: !this.useWorkspaceResources,
+            noThemes: !this.useWorkspaceResources,
+          });
+          await loader.reload();
+
+          const toolsWhitelist = [
+            'read',
+            'write',
+            'grep',
+            'find',
+            'sandbox_run_command',
+            'update_task_status',
+          ];
+          if (!noEdit) {
+            toolsWhitelist.push('edit');
+          }
+
+          const { session } = await createAgentSession({
+            cwd: this.workspacePath,
+            modelRuntime,
+            tools: toolsWhitelist,
+            customTools: [sandboxRunCommandTool, updateTaskStatusTool],
+            sessionManager: SessionManager.inMemory(),
+            resourceLoader: loader,
+          });
+
+          if (bindTelemetry) {
+            bindTelemetry(session, `Developer Task ${nextTask.id} (Attempt ${attempts})`);
+          }
+
+          if (isStreaming) {
+            session.subscribe((event: any) => {
+              if (event.type === 'message_update') {
+                if (event.assistantMessageEvent?.type === 'text_delta') {
+                  process.stdout.write(event.assistantMessageEvent.delta);
+                } else if (event.assistantMessageEvent?.type === 'thinking_delta') {
+                  process.stdout.write(event.assistantMessageEvent.delta);
+                }
+              } else if (event.type === 'tool_execution_start') {
+                console.log(`\n[Agent executing tool: ${event.toolName}]`);
+              }
+            });
+          }
+
+          const planContent = fs.existsSync(path.join(this.workspacePath, 'plan.md'))
+            ? fs.readFileSync(path.join(this.workspacePath, 'plan.md'), 'utf8')
+            : '';
+
+          const developerUserPrompt = loadPrompt(codebaseRoot, 'developer.user.md');
+          const userPrompt = renderPrompt(developerUserPrompt, {
+            planContent,
+            taskId: nextTask.id,
+            taskDescription: nextTask.description,
+          });
+
+          try {
+            await session.prompt(userPrompt);
+
+            // Check if status was updated to completed or failed
+            const currentSession = this.loadSession();
+            const updatedTask = currentSession.steps.find((t: TaskStep) => t.id === nextTask.id);
+            if (updatedTask && updatedTask.status === 'completed') {
+              success = true;
+              break;
+            } else if (updatedTask && updatedTask.status === 'failed') {
+              // Explicitly marked as failed by agent
+              break;
+            }
+          } catch (error: any) {
+            console.error(`Attempt ${attempts} failed with error: ${error.message}`);
+          }
+        }
+
+        if (!success) {
+          console.error(
+            `\nTask ${nextTask.id} failed after ${maxRetries} attempts. Halting execution loop.`
+          );
+          this.updateTaskStatus(
+            nextTask.id,
+            'failed',
+            undefined,
+            'Max retry limit reached without success.'
+          );
+          const currentSession = this.loadSession();
+          currentSession.status = 'failed';
+          this.saveSession(currentSession);
+          throw new Error(`Task ${nextTask.id} failed. Execution halted.`);
+        }
       }
-
-      // Read the approved plan
-      const planContent = fs.existsSync(this.sessionLog.planPath)
-        ? fs.readFileSync(this.sessionLog.planPath, 'utf8')
-        : '';
-
-      console.log('Orchestrating task execution...');
-      const developerUserPrompt = loadPrompt(this.workspacePath, 'developer.user.md');
-      const userPrompt = renderPrompt(developerUserPrompt, { task: taskDescription, planContent });
-      await session.prompt(userPrompt);
-
-      this.sessionLog.status = 'completed';
-      this.saveSessionLog();
-      console.log('Execution completed successfully.');
     } catch (error: any) {
-      this.sessionLog.status = 'failed';
-      this.saveSessionLog();
-      console.error(`Execution failed: ${error.message}`);
+      console.error(`\nExecution failed: ${error.message}`);
       throw error;
     } finally {
       console.log('Stopping Docker container sandbox...');
       await this.dockerService.stop();
     }
-  }
-
-  public getSessionLog(): SessionLog {
-    return this.sessionLog;
   }
 }

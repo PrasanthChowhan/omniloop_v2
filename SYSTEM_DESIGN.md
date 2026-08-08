@@ -5,10 +5,10 @@
 - **Execution Model:** In-process logic interacting with external containerized sandboxes (e.g., Docker) for untrusted tool execution.
 
 ## Services/Modules
-- **CLI Parser:** Uses `process.argv` for lightweight argument handling.
+- **CLI Parser:** Uses `process.argv` for lightweight argument handling. Supports `--tasks`, `--loop`, `--resume`, `--plan-file`, `--stream`, and `--no-edit` flags.
 - **Planner Service:** Manages the stateful "Warm Planner".
 - **Critique Service:** Manages the stateless "Fresh Critique" evaluation.
-- **Developer Service:** Orchestrates the "Ralph Loop".
+- **Developer Service:** Orchestrates the "Ralph Loop". Each task is executed in a fresh agent session with a 3-attempt retry limit. Supports `--no-edit` mode for local/small model compatibility.
 - **Sandbox Manager:** Interacts with the container daemon to spin up and tear down execution environments.
 
 ## Interfaces

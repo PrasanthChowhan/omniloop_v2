@@ -16,13 +16,12 @@ export function loadPrompt(workspacePath: string, fileName: string): string {
 /**
  * Renders a prompt template by injecting context variables.
  */
-export function renderPrompt(template: string, vars: { task?: string; planContent?: string }): string {
+export function renderPrompt(template: string, vars: Record<string, string | undefined>): string {
   let rendered = template;
-  if (vars.task !== undefined) {
-    rendered = rendered.replace(/\{\{task\}\}/g, vars.task);
-  }
-  if (vars.planContent !== undefined) {
-    rendered = rendered.replace(/\{\{planContent\}\}/g, vars.planContent);
+  for (const [key, value] of Object.entries(vars)) {
+    if (value !== undefined) {
+      rendered = rendered.replace(new RegExp(`\\{\\{${key}\\}\\}`, 'g'), value);
+    }
   }
   return rendered;
 }

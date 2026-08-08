@@ -18,7 +18,7 @@ export class LangfuseIntegration {
   /**
    * Bind the Langfuse telemetry to a Pi Agent Session.
    */
-  public bindSession(session: any, taskName: string): void {
+  public bindSession(session: any, taskName: string, parentSessionId?: string): void {
     const sessionId = session.sessionId;
 
     session.subscribe((event: any) => {
@@ -28,6 +28,7 @@ export class LangfuseIntegration {
             const trace = this.langfuse.trace({
               id: sessionId,
               name: taskName,
+              sessionId: parentSessionId,
               metadata: {
                 sessionId,
                 model: session.model?.id,
