@@ -51,6 +51,21 @@ describe('Planner and Critique Services', () => {
   let critique: CritiqueService;
   const mockExistsSync = fs.existsSync as jest.Mock;
   const mockReadFileSync = fs.readFileSync as jest.Mock;
+  let originalEval: any;
+
+  beforeAll(() => {
+    originalEval = global.eval;
+    global.eval = (code: string) => {
+      if (code.includes('@earendil-works/pi-coding-agent')) {
+        return Promise.resolve(require('@earendil-works/pi-coding-agent'));
+      }
+      return originalEval(code);
+    };
+  });
+
+  afterAll(() => {
+    global.eval = originalEval;
+  });
 
   beforeEach(() => {
     jest.clearAllMocks();

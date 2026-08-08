@@ -1,11 +1,4 @@
-import {
-  createAgentSession,
-  SessionManager,
-  ModelRuntime,
-  DefaultResourceLoader,
-  defineTool,
-  getAgentDir,
-} from '@earendil-works/pi-coding-agent';
+// Imports from @earendil-works/pi-coding-agent are loaded dynamically inside executePlan
 import { Type } from '@sinclair/typebox'; // Typebox is a dependency of typebox/pi-coding-agent
 import * as fs from 'fs';
 import * as path from 'path';
@@ -90,6 +83,14 @@ export class DeveloperService {
     console.log(`Docker sandbox running in container: ${this.dockerService.getContainerName()}`);
 
     try {
+      const {
+        createAgentSession,
+        SessionManager,
+        ModelRuntime,
+        DefaultResourceLoader,
+        defineTool,
+        getAgentDir,
+      } = await eval("import('@earendil-works/pi-coding-agent')");
       const modelRuntime = await ModelRuntime.create();
 
       const loader = new DefaultResourceLoader({
@@ -115,7 +116,7 @@ export class DeveloperService {
         parameters: Type.Object({
           command: Type.String({ description: 'The shell command to execute.' }),
         }),
-        execute: async (_toolCallId, params) => {
+        execute: async (_toolCallId: string, params: any) => {
           const cmd = (params as any).command || '';
           console.log(`\n[Sandbox EXEC] ${cmd}`);
           const result = this.dockerService.execute(cmd);
@@ -140,7 +141,7 @@ export class DeveloperService {
         parameters: Type.Object({
           question: Type.String({ description: 'The clarifying question to present to the user.' }),
         }),
-        execute: async (_toolCallId, params) => {
+        execute: async (_toolCallId: string, params: any) => {
           const question = (params as any).question || '';
           const answer = await this.askUserInCli(question);
           return {
