@@ -1,6 +1,7 @@
 // Imports from @earendil-works/pi-coding-agent are loaded dynamically inside evaluatePlan
 import { CritiqueResult } from '../../domain/session.types';
 import { loadPrompt, renderPrompt } from '../../utils/prompt.util';
+import { getAgentModule, getModelRuntime } from '../../infrastructure/agent.module';
 
 export class CritiqueService {
   private workspacePath: string;
@@ -15,9 +16,9 @@ export class CritiqueService {
    * Instantiates a FRESH Critique session and evaluates the plan.
    */
   public async evaluatePlan(planContent: string, bindTelemetry?: (session: any) => void): Promise<CritiqueResult> {
-    const { ModelRuntime, DefaultResourceLoader, getAgentDir, createAgentSession, SessionManager } =
-      await eval("import('@earendil-works/pi-coding-agent')");
-    const modelRuntime = await ModelRuntime.create();
+    const { DefaultResourceLoader, getAgentDir, createAgentSession, SessionManager } =
+      await getAgentModule();
+    const modelRuntime = await getModelRuntime();
 
     // Set up a fresh system prompt override for critique
     const loader = new DefaultResourceLoader({
