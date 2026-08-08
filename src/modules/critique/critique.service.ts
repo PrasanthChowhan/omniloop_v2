@@ -1,5 +1,6 @@
 // Imports from @earendil-works/pi-coding-agent are loaded dynamically inside evaluatePlan
 import { CritiqueResult } from '../../domain/session.types';
+import { loadPrompt, renderPrompt } from '../../utils/prompt.util';
 
 export class CritiqueService {
   private workspacePath: string;
@@ -20,16 +21,7 @@ export class CritiqueService {
     const loader = new DefaultResourceLoader({
       cwd: this.workspacePath,
       agentDir: getAgentDir(),
-      systemPromptOverride: () =>
-        `You are the Omniloop Critique Agent. Your task is to evaluate the draft plan.md.
-         Evaluate it against:
-         - Security: Are there sensitive keys, open access, or risky commands?
-         - Code duplication: Are we reusing existing code/helpers?
-         - Performance: Are the proposed algorithms/approaches efficient?
-         - Best practices: Does it match the target programming language industry standards?
-         
-         If the plan is completely ready, safe, and robust, start your response with 'APPROVED'.
-         If any revisions are needed, list clear, structured, and actionable feedback. Do NOT approve if there are issues.`,
+      systemPromptOverride: () => loadPrompt(this.workspacePath, 'critique.system.md'),
     });
     await loader.reload();
 
@@ -56,9 +48,9 @@ export class CritiqueService {
     });
 
     // Send the plan content for critique
-    await session.prompt(
-      `Please evaluate the following implementation plan. Remember to start with 'APPROVED' if it is ready, or list your feedback:\n\n${planContent}`
-    );
+    const critiqueUserPrompt = loadPrompt(this.workspacePath, 'critique.user.md');
+    const userPrompt = renderPrompt(critiqueUserPrompt, { planContent });
+    await session.prompt(userPrompt);
 
     const isApproved = critiqueFeedback.trim().toUpperCase().startsWith('APPROVED');
 

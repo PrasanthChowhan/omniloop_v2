@@ -1,6 +1,7 @@
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import * as fs from 'fs';
 import * as path from 'path';
+import { loadPrompt, renderPrompt } from '../../utils/prompt.util';
 
 export class PlannerService {
   private session: any;
@@ -26,16 +27,7 @@ export class PlannerService {
     const loader = new DefaultResourceLoader({
       cwd: this.workspacePath,
       agentDir: getAgentDir(),
-      systemPromptOverride: () =>
-        `You are the Omniloop Planner Agent. Your job is to analyze the user's request and create a detailed implementation plan.
-         You must write the plan to the file plan.md in the root of the workspace.
-         
-         The plan must include:
-         1. Goal description
-         2. Key files and proposed changes (grouped by component)
-         3. Verification plan (automated tests and manual verification)
-         
-         Do NOT start writing code or executing the implementation. Focus ONLY on planning.`,
+      systemPromptOverride: () => loadPrompt(this.workspacePath, 'planner.system.md'),
     });
     await loader.reload();
 
@@ -61,9 +53,9 @@ export class PlannerService {
     await this.initialize(bindTelemetry);
 
     // Prompt the planner
-    await this.session.prompt(
-      `Create an implementation plan for the following task: "${task}". Write the output to plan.md in the workspace.`
-    );
+    const plannerUserPrompt = loadPrompt(this.workspacePath, 'planner.user.md');
+    const userPrompt = renderPrompt(plannerUserPrompt, { task });
+    await this.session.prompt(userPrompt);
 
     // Read the plan written to plan.md
     const planPath = path.join(this.workspacePath, 'plan.md');

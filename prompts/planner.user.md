@@ -1,0 +1,1 @@
+Create an implementation plan for the following task: "{{task}}". Write the output to plan.md in the workspace.

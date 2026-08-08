@@ -44,6 +44,7 @@ jest.mock('fs', () => ({
   existsSync: jest.fn(),
   readFileSync: jest.fn(),
   writeFileSync: jest.fn(),
+  mkdirSync: jest.fn(),
 }));
 
 describe('Planner and Critique Services', () => {
@@ -80,6 +81,10 @@ describe('Planner and Critique Services', () => {
 
     planner = new PlannerService('/mock/workspace');
     critique = new CritiqueService('/mock/workspace');
+
+    // Default fs mocks for loading prompts and plans
+    mockExistsSync.mockReturnValue(true);
+    mockReadFileSync.mockReturnValue('Mock prompt or file content');
   });
 
   describe('PlannerService', () => {
