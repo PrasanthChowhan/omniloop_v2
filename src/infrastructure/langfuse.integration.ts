@@ -1,9 +1,13 @@
-import { Langfuse } from 'langfuse';
+import { LangfuseClient } from '@langfuse/client';
+import { NodeSDK } from '@opentelemetry/sdk-node';
+import { LangfuseSpanProcessor } from '@langfuse/otel';
+import { startObservation, propagateAttributes } from '@langfuse/tracing';
 import { DomainPrompt } from '../domain/prompt.types';
 import { loadPrompt, renderPrompt } from '../utils/prompt.util';
 
 export class LangfuseIntegration {
-  private langfuse: Langfuse;
+  private langfuseClient: LangfuseClient;
+  private otelSdk: NodeSDK;
   private traces: Map<string, any> = new Map();
   private turnSpans: Map<string, any> = new Map();
   private toolSpans: Map<string, Map<string, any>> = new Map();
@@ -12,9 +16,17 @@ export class LangfuseIntegration {
   private fetchedPrompts: Map<string, DomainPrompt> = new Map();
 
 
+  private spanProcessor!: LangfuseSpanProcessor;
+
   constructor() {
+    this.spanProcessor = new LangfuseSpanProcessor();
+    this.otelSdk = new NodeSDK({
+      spanProcessors: [this.spanProcessor],
+    });
+    this.otelSdk.start();
+
     // Read from environment variables if present
-    this.langfuse = new Langfuse({
+    this.langfuseClient = new LangfuseClient({
       publicKey: process.env.LANGFUSE_PUBLIC_KEY,
       secretKey: process.env.LANGFUSE_SECRET_KEY,
       baseUrl: process.env.LANGFUSE_BASE_URL || 'https://cloud.langfuse.com',
@@ -47,7 +59,7 @@ export class LangfuseIntegration {
       const cacheTtlSeconds = process.env.NODE_ENV === 'test' || process.env.LANGFUSE_CACHE_TTL === '0' ? 0 : 60;
 
       try {
-        const prompt = await this.langfuse.getPrompt(item.key, undefined, {
+        const prompt = await this.langfuseClient.prompt.get(item.key, {
           label: 'production',
           cacheTtlSeconds,
           fallback: localTemplate || undefined,
@@ -109,157 +121,170 @@ export class LangfuseIntegration {
 
     session.subscribe((event: any) => {
       try {
-        switch (event.type) {
-          case 'agent_start': {
-            const prompt = getLatestUserMessage(session);
-            if (prompt) {
-              this.prompts.set(sessionId, prompt);
-            }
-
-            const trace = this.langfuse.trace({
-              id: sessionId,
-              name: taskName,
-              sessionId: parentSessionId,
-              input: prompt || undefined,
-              metadata: {
-                sessionId,
-                model: session.model?.id,
-              },
-            });
-            this.traces.set(sessionId, trace);
-            this.toolSpans.set(sessionId, new Map());
-            break;
-          }
-
-          case 'turn_start': {
-            const trace = this.traces.get(sessionId);
-            if (trace) {
+        propagateAttributes({
+          sessionId: parentSessionId || sessionId,
+        }, () => {
+          switch (event.type) {
+            case 'agent_start': {
               const prompt = getLatestUserMessage(session);
               if (prompt) {
                 this.prompts.set(sessionId, prompt);
               }
-              const turnSpan = trace.span({
-                name: 'Agent Turn',
+
+              // Generate a valid 32-hexchar traceId from sessionId (MD5 is 32 hex chars)
+              const traceId = sessionId.length === 32 
+                ? sessionId 
+                : require('crypto').createHash('md5').update(sessionId).digest('hex');
+
+              const trace = startObservation(taskName, {
                 input: prompt || undefined,
-              });
-              this.turnSpans.set(sessionId, turnSpan);
-            }
-            break;
-          }
-
-          case 'message_end': {
-            const message = event.message;
-            if (message && message.role === 'user') {
-              const prompt = getMessageContent(message);
-              if (prompt) {
-                const trace = this.traces.get(sessionId);
-                if (trace && !this.prompts.has(sessionId)) {
-                  trace.update({
-                    input: prompt,
-                  });
+                metadata: {
+                  sessionId,
+                  model: session.model?.id,
+                },
+              }, {
+                parentSpanContext: {
+                  traceId,
+                  spanId: traceId.substring(0, 16),
+                  traceFlags: 1,
                 }
-                this.prompts.set(sessionId, prompt);
+              });
+              this.traces.set(sessionId, trace);
+              this.toolSpans.set(sessionId, new Map());
+              break;
+            }
 
-                const turnSpan = this.turnSpans.get(sessionId);
-                if (turnSpan) {
-                  turnSpan.update({
-                    input: prompt,
-                  });
+            case 'turn_start': {
+              const trace = this.traces.get(sessionId);
+              if (trace) {
+                const prompt = getLatestUserMessage(session);
+                if (prompt) {
+                  this.prompts.set(sessionId, prompt);
+                }
+                const turnSpan = trace.startObservation('turn', {
+                  input: prompt || undefined,
+                });
+                this.turnSpans.set(sessionId, turnSpan);
+              }
+              break;
+            }
+
+            case 'message_end': {
+              const message = event.message;
+              if (message && message.role === 'user') {
+                const prompt = getMessageContent(message);
+                if (prompt) {
+                  const trace = this.traces.get(sessionId);
+                  if (trace && !this.prompts.has(sessionId)) {
+                    trace.update({
+                      input: prompt,
+                    });
+                  }
+                  this.prompts.set(sessionId, prompt);
+
+                  const turnSpan = this.turnSpans.get(sessionId);
+                  if (turnSpan) {
+                    turnSpan.update({
+                      input: prompt,
+                    });
+                  }
                 }
               }
+              break;
             }
-            break;
-          }
 
-          case 'turn_end': {
-            const turnSpan = this.turnSpans.get(sessionId);
-            if (turnSpan) {
-              const assistantMessage = event.message;
-              const output = getMessageContent(assistantMessage);
-              const systemPrompt = this.systemPrompts.get(sessionId);
-              const history = getChatHistory(session, systemPrompt);
+            case 'turn_end': {
+              const turnSpan = this.turnSpans.get(sessionId);
+              if (turnSpan) {
+                const assistantMessage = event.message;
+                const output = getMessageContent(assistantMessage);
+                const systemPrompt = this.systemPrompts.get(sessionId);
+                const history = getChatHistory(session, systemPrompt);
 
-              const promptKey = getPromptKeyForTaskName(taskName);
-              const domainPrompt = promptKey ? this.fetchedPrompts.get(promptKey) : undefined;
-              const promptObject = domainPrompt?.rawPromptObject;
+                const promptKey = getPromptKeyForTaskName(taskName);
+                const domainPrompt = promptKey ? this.fetchedPrompts.get(promptKey) : undefined;
+                const promptObject = domainPrompt?.rawPromptObject;
 
-              turnSpan.generation({
-                name: 'LLM Response',
-                model: session.model?.id || 'unknown',
-                input: history,
-                output: output,
-                prompt: promptObject,
-              });
+                const generation = turnSpan.startObservation('llm', {
+                  model: session.model?.id || 'unknown',
+                  input: history,
+                  output: output,
+                  prompt: promptObject,
+                }, { asType: 'generation' });
 
-              turnSpan.update({
-                output: output,
-              });
+                generation.end();
 
-              turnSpan.end();
-              this.turnSpans.delete(sessionId);
+                turnSpan.update({
+                  output: output,
+                });
+
+                turnSpan.end();
+                this.turnSpans.delete(sessionId);
+              }
+              break;
             }
-            break;
-          }
 
-          case 'tool_execution_start': {
-            const turnSpan = this.turnSpans.get(sessionId);
-            const trace = this.traces.get(sessionId);
-            const parent = turnSpan || trace;
-            if (parent) {
-              const toolSpan = parent.span({
-                name: `Tool: ${event.toolName}`,
-                input: event.arguments,
-              });
+            case 'tool_execution_start': {
+              const turnSpan = this.turnSpans.get(sessionId);
+              const trace = this.traces.get(sessionId);
+              const parent = turnSpan || trace;
+              if (parent) {
+                const toolSpan = parent.startObservation(`Tool: ${event.toolName}`, {
+                  input: event.arguments,
+                }, { asType: 'span' });
+                const sessionToolSpans = this.toolSpans.get(sessionId);
+                if (sessionToolSpans) {
+                  sessionToolSpans.set(event.toolCallId || event.toolName, toolSpan);
+                }
+              }
+              break;
+            }
+
+            case 'tool_execution_end': {
               const sessionToolSpans = this.toolSpans.get(sessionId);
               if (sessionToolSpans) {
-                sessionToolSpans.set(event.toolCallId || event.toolName, toolSpan);
-              }
-            }
-            break;
-          }
-
-          case 'tool_execution_end': {
-            const sessionToolSpans = this.toolSpans.get(sessionId);
-            if (sessionToolSpans) {
-              const toolCallId = event.toolCallId || event.toolName;
-              const toolSpan = sessionToolSpans.get(toolCallId);
-              if (toolSpan) {
-                toolSpan.end({
-                  output: event.output,
-                  metadata: {
-                    isError: event.isError,
-                    details: event.details,
-                  },
-                });
-                sessionToolSpans.delete(toolCallId);
-              }
-            }
-            break;
-          }
-
-          case 'agent_end': {
-            const trace = this.traces.get(sessionId);
-            if (trace) {
-              const messages = event.messages || [];
-              const lastAssistant = messages.slice().reverse().find((m: any) => m.role === 'assistant');
-              if (lastAssistant) {
-                const output = getMessageContent(lastAssistant);
-                if (output) {
-                  trace.update({
-                    output: output,
+                const toolCallId = event.toolCallId || event.toolName;
+                const toolSpan = sessionToolSpans.get(toolCallId);
+                if (toolSpan) {
+                  toolSpan.update({
+                    output: event.output,
+                    metadata: {
+                      isError: event.isError,
+                      details: event.details,
+                    },
                   });
+                  toolSpan.end();
+                  sessionToolSpans.delete(toolCallId);
                 }
               }
+              break;
             }
-            // Clean up session-specific tracing maps, but do not shut down Langfuse
-            this.traces.delete(sessionId);
-            this.turnSpans.delete(sessionId);
-            this.toolSpans.delete(sessionId);
-            this.prompts.delete(sessionId);
-            this.systemPrompts.delete(sessionId);
-            break;
+
+            case 'agent_end': {
+              const trace = this.traces.get(sessionId);
+              if (trace) {
+                const messages = event.messages || [];
+                const lastAssistant = messages.slice().reverse().find((m: any) => m.role === 'assistant');
+                if (lastAssistant) {
+                  const output = getMessageContent(lastAssistant);
+                  if (output) {
+                    trace.update({
+                      output: output,
+                    });
+                  }
+                }
+                trace.end();
+              }
+              // Clean up session-specific tracing maps, but do not shut down Langfuse
+              this.traces.delete(sessionId);
+              this.turnSpans.delete(sessionId);
+              this.toolSpans.delete(sessionId);
+              this.prompts.delete(sessionId);
+              this.systemPrompts.delete(sessionId);
+              break;
+            }
           }
-        }
+        });
       } catch (err) {
         console.error('Langfuse tracing error:', err);
       }
@@ -267,11 +292,11 @@ export class LangfuseIntegration {
   }
 
   public async flush(): Promise<void> {
-    await this.langfuse.flushAsync();
+    await this.spanProcessor.forceFlush();
   }
 
   public async shutdown(): Promise<void> {
-    await this.langfuse.shutdownAsync();
+    await this.otelSdk.shutdown();
   }
 }
 
@@ -361,16 +386,17 @@ function getChatHistory(session: any, systemPrompt?: string): any[] {
 }
 
 function getPromptKeyForTaskName(taskName: string): string | undefined {
-  if (taskName === 'Planner') {
+  const normalized = taskName.toLowerCase();
+  if (normalized === 'planner') {
     return 'planner-system';
   }
-  if (taskName.startsWith('Critique')) {
+  if (normalized.startsWith('critique')) {
     return 'critique-system';
   }
-  if (taskName.startsWith('Developer')) {
+  if (normalized.startsWith('developer')) {
     return 'developer-system';
   }
-  if (taskName === 'Extractor') {
+  if (normalized === 'extractor') {
     return 'extractor-system';
   }
   return undefined;

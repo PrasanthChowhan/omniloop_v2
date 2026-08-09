@@ -1,3 +1,19 @@
+/**
+ * copy-extension.js
+ * 
+ * This script is part of the build step (run during `npm run build`).
+ * It performs two main operations:
+ * 
+ * 1. Sandboxing: Copies the 'pi-langfuse' extension from the project's root `node_modules`
+ *    to `resources/pi-agent/npm/node_modules/pi-langfuse` so the Pi agent runtime sandbox 
+ *    can resolve the module.
+ * 
+ * 2. Telemetry Patching: Modifies the copied `src/langfuse.ts` file inside `pi-langfuse`
+ *    using regex replacements. This patches the `ingestBatch` and `traceExists` functions
+ *    to safely swallow network connection errors and `AbortSignal` exceptions (AbortError),
+ *    preventing transient telemetry issues or request cancellations from crashing the main harness.
+ */
+
 const fs = require('fs');
 const path = require('path');
 
@@ -42,10 +58,10 @@ if (fs.existsSync(destDir)) {
 copyDir(srcDir, destDir);
 console.log('Copy completed.');
 
-// 2. Modify langfuse.ts to fix v4 ingestion errors
+// 2. Modify langfuse.ts to fix v5 ingestion errors
 const langfuseTsPath = path.join(destDir, 'src/langfuse.ts');
 if (fs.existsSync(langfuseTsPath)) {
-  console.log('Modifying langfuse.ts to swallow V4 ingestion and aborted signal errors...');
+  console.log('Modifying langfuse.ts to swallow V5 ingestion and aborted signal errors...');
   let content = fs.readFileSync(langfuseTsPath, 'utf8');
 
   // Replace ingestBatch function to catch and swallow HTTP ingestion errors

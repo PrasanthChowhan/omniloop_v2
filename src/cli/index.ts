@@ -109,13 +109,14 @@ async function main() {
     if (hasLangfuse && telemetry) {
       let systemPrompt: string | undefined;
       try {
-        if (mode === 'Planner') {
+        const normalizedMode = mode.toLowerCase();
+        if (normalizedMode === 'planner') {
           systemPrompt = telemetry.getPromptText('planner-system') || loadPrompt(workspacePath, 'planner.system.md');
-        } else if (mode.startsWith('Critique')) {
+        } else if (normalizedMode.startsWith('critique')) {
           systemPrompt = telemetry.getPromptText('critique-system') || loadPrompt(workspacePath, 'critique.system.md');
-        } else if (mode.startsWith('Developer')) {
+        } else if (normalizedMode.startsWith('developer')) {
           systemPrompt = telemetry.getPromptText('developer-system') || loadPrompt(workspacePath, 'developer.system.md');
-        } else if (mode === 'Extractor') {
+        } else if (normalizedMode === 'extractor') {
           systemPrompt = telemetry.getPromptText('extractor-system') || loadPrompt(workspacePath, 'extractor.system.md');
         }
       } catch (err) {
@@ -176,14 +177,14 @@ async function main() {
         let isApproved = false;
 
         console.log('Generating initial plan draft...');
-        planContent = await planner.generatePlan(taskDescription, (s) => bindTelemetry(s, 'Planner'));
+        planContent = await planner.generatePlan(taskDescription, (s) => bindTelemetry(s, 'planner'));
 
         while (!isApproved && loopCount < maxLoops) {
           loopCount++;
           console.log(`\nRunning Critique Pass #${loopCount}...`);
 
           const critiqueResult = await critique.evaluatePlan(planContent, (s) =>
-            bindTelemetry(s, `Critique Pass #${loopCount}`)
+            bindTelemetry(s, `critique #${loopCount}`)
           );
 
           if (critiqueResult.approved) {
@@ -208,7 +209,7 @@ async function main() {
 
       console.log('Extracting structured task list from plan...');
       const extractor = new ExtractorService(workspacePath, useWorkspaceResources, telemetry);
-      const tasks = await extractor.extractTasks(planContent, (s) => bindTelemetry(s, 'Extractor'));
+      const tasks = await extractor.extractTasks(planContent, (s) => bindTelemetry(s, 'extractor'));
 
       sessionState = {
         sessionId: `sess_${Date.now()}`,

@@ -13,23 +13,43 @@ describe('LangfuseIntegration - Prompt Versioning', () => {
 
     mockGetPrompt = jest.fn();
 
-    jest.doMock('langfuse', () => {
+    jest.doMock('@langfuse/client', () => {
       return {
-        __esModule: true,
-        Langfuse: jest.fn().mockImplementation(() => {
+        LangfuseClient: jest.fn().mockImplementation(() => {
           return {
-            getPrompt: mockGetPrompt,
-            trace: jest.fn().mockReturnValue({
-              span: jest.fn().mockReturnValue({
-                generation: jest.fn(),
-                update: jest.fn(),
-                end: jest.fn(),
-              }),
-            }),
-            flushAsync: jest.fn().mockResolvedValue(undefined),
-            shutdownAsync: jest.fn().mockResolvedValue(undefined),
+            prompt: {
+              get: mockGetPrompt,
+            },
           };
         }),
+      };
+    });
+
+    jest.doMock('@opentelemetry/sdk-node', () => {
+      return {
+        NodeSDK: jest.fn().mockImplementation(() => {
+          return {
+            start: jest.fn(),
+            shutdown: jest.fn().mockResolvedValue(undefined),
+          };
+        }),
+      };
+    });
+
+    jest.doMock('@langfuse/otel', () => {
+      return {
+        LangfuseSpanProcessor: jest.fn().mockImplementation(() => {
+          return {
+            forceFlush: jest.fn().mockResolvedValue(undefined),
+          };
+        }),
+      };
+    });
+
+    jest.doMock('@langfuse/tracing', () => {
+      return {
+        startObservation: jest.fn(),
+        propagateAttributes: jest.fn().mockImplementation((attrs, cb) => cb()),
       };
     });
 

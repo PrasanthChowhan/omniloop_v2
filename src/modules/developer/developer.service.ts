@@ -238,7 +238,7 @@ export class DeveloperService {
           });
 
           if (bindTelemetry) {
-            bindTelemetry(session, `Developer Task ${nextTask.id} (Attempt ${attempts})`);
+            bindTelemetry(session, 'developer');
           }
 
           if (isStreaming) {
