@@ -34,3 +34,6 @@ yarn-error.log*
 # Keep only the task definition file; exclude everything the agent creates
 /test/*
 !/test/dummy-tasks.json
+
+# Local agent extensions (generated during build)
+/resources/pi-agent/
