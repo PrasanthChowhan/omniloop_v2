@@ -6,10 +6,16 @@ import { getAgentModule, getModelRuntime } from '../../infrastructure/agent.modu
 export class CritiqueService {
   private workspacePath: string;
   private useWorkspaceResources: boolean;
+  private isStreaming: boolean;
 
-  constructor(workspacePath: string = process.cwd(), useWorkspaceResources: boolean = false) {
+  constructor(
+    workspacePath: string = process.cwd(),
+    useWorkspaceResources: boolean = false,
+    isStreaming: boolean = false
+  ) {
     this.workspacePath = workspacePath;
     this.useWorkspaceResources = useWorkspaceResources;
+    this.isStreaming = isStreaming;
   }
 
   /**
@@ -52,8 +58,18 @@ export class CritiqueService {
 
     // Subscribe to stream the critique response
     session.subscribe((event: any) => {
-      if (event.type === 'message_update' && event.assistantMessageEvent.type === 'text_delta') {
-        critiqueFeedback += event.assistantMessageEvent.delta;
+      if (event.type === 'message_update') {
+        if (event.assistantMessageEvent?.type === 'text_delta') {
+          const delta = event.assistantMessageEvent.delta;
+          critiqueFeedback += delta;
+          if (this.isStreaming) {
+            process.stdout.write(delta);
+          }
+        } else if (event.assistantMessageEvent?.type === 'thinking_delta') {
+          if (this.isStreaming) {
+            process.stdout.write(event.assistantMessageEvent.delta);
+          }
+        }
       }
     });
 

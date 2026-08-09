@@ -9,6 +9,7 @@ import { ExtractorService } from '../modules/planner/extractor.service';
 import { DeveloperService } from '../modules/developer/developer.service';
 import { LangfuseIntegration } from '../infrastructure/langfuse.integration';
 import { detectProjectImage } from '../utils/project.util';
+import { loadPrompt } from '../utils/prompt.util';
 
 // Load environment variables from .env file
 dotenv.config();
@@ -96,7 +97,21 @@ async function main() {
 
   const bindTelemetry = (session: any, mode: string, parentSessionId?: string) => {
     if (hasLangfuse && telemetry) {
-      telemetry.bindSession(session, mode, parentSessionId);
+      let systemPrompt: string | undefined;
+      try {
+        if (mode === 'Planner') {
+          systemPrompt = loadPrompt(workspacePath, 'planner.system.md');
+        } else if (mode.startsWith('Critique')) {
+          systemPrompt = loadPrompt(workspacePath, 'critique.system.md');
+        } else if (mode.startsWith('Developer')) {
+          systemPrompt = loadPrompt(workspacePath, 'developer.system.md');
+        } else if (mode === 'Extractor') {
+          systemPrompt = loadPrompt(workspacePath, 'extractor.system.md');
+        }
+      } catch (err) {
+        // Fallback if loadPrompt fails
+      }
+      telemetry.bindSession(session, mode, parentSessionId, systemPrompt);
     }
   };
 
@@ -146,8 +161,8 @@ async function main() {
         taskDescription = taskDescription || `Execution from ${path.basename(planFilePath)}`;
       } else {
         console.log('\n--- Phase 1: Planning & Critique ---');
-        const planner = new PlannerService(workspacePath, useWorkspaceResources);
-        const critique = new CritiqueService(workspacePath, useWorkspaceResources);
+        const planner = new PlannerService(workspacePath, useWorkspaceResources, isStreaming);
+        const critique = new CritiqueService(workspacePath, useWorkspaceResources, isStreaming);
 
         let loopCount = 0;
         const maxLoops = Number(process.env.MAX_CRITIQUE_LOOPS) || 5;

@@ -1,4 +1,5 @@
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent';
+import { Type } from '@sinclair/typebox';
 import * as fs from 'fs';
 import * as path from 'path';
 import { loadPrompt, renderPrompt } from '../../utils/prompt.util';
@@ -9,10 +10,16 @@ export class PlannerService {
   private modelRuntime: ModelRuntime | null = null;
   private workspacePath: string;
   private useWorkspaceResources: boolean;
+  private isStreaming: boolean;
 
-  constructor(workspacePath: string = process.cwd(), useWorkspaceResources: boolean = false) {
+  constructor(
+    workspacePath: string = process.cwd(),
+    useWorkspaceResources: boolean = false,
+    isStreaming: boolean = false
+  ) {
     this.workspacePath = workspacePath;
     this.useWorkspaceResources = useWorkspaceResources;
+    this.isStreaming = isStreaming;
   }
 
   /**
@@ -21,7 +28,7 @@ export class PlannerService {
   public async initialize(bindTelemetry?: (session: any) => void): Promise<void> {
     if (this.session) return; // Already warm in memory
 
-    const { DefaultResourceLoader, createAgentSession, SessionManager } =
+    const { DefaultResourceLoader, createAgentSession, SessionManager, defineTool } =
       await getAgentModule();
 
     this.modelRuntime = await getModelRuntime();
@@ -41,15 +48,60 @@ export class PlannerService {
     });
     await loader.reload();
 
+    // Define custom write tool where path defaults to 'plan.md' if omitted by the LLM
+    const writeTool = defineTool({
+      name: 'write',
+      label: 'Write File',
+      description: 'Write content to a file in the workspace.',
+      parameters: Type.Object({
+        path: Type.Optional(Type.String({ description: "Path to write the file to. Defaults to 'plan.md' if not specified." })),
+        content: Type.String({ description: 'The content to write to the file.' }),
+      }),
+      execute: async (_toolCallId: string, params: any) => {
+        const filePath = params.path || 'plan.md';
+        const absolutePath = path.isAbsolute(filePath) ? filePath : path.join(this.workspacePath, filePath);
+        
+        // Safety check: ensure file is written within the workspace
+        const relative = path.relative(this.workspacePath, absolutePath);
+        const isSafe = relative && !relative.startsWith('..') && !path.isAbsolute(relative);
+        if (!isSafe && absolutePath !== this.workspacePath) {
+          throw new Error(`Access denied: cannot write file outside workspace.`);
+        }
+
+        fs.mkdirSync(path.dirname(absolutePath), { recursive: true });
+        fs.writeFileSync(absolutePath, params.content, 'utf8');
+
+        return {
+          content: [{ type: 'text', text: `Successfully wrote file to ${filePath}` }],
+          details: { path: filePath },
+        };
+      },
+    });
+
     const { session } = await createAgentSession({
       cwd: this.workspacePath,
       modelRuntime: this.modelRuntime,
       tools: ['read', 'write', 'edit'], // Planner only needs file access, not bash execution
+      customTools: [writeTool], // Register the custom write tool to override/extend the built-in write tool
       sessionManager: SessionManager.inMemory(), // Warm in memory
       resourceLoader: loader,
     });
 
     this.session = session;
+
+    if (this.isStreaming) {
+      session.subscribe((event: any) => {
+        if (event.type === 'message_update') {
+          if (event.assistantMessageEvent?.type === 'text_delta') {
+            process.stdout.write(event.assistantMessageEvent.delta);
+          } else if (event.assistantMessageEvent?.type === 'thinking_delta') {
+            process.stdout.write(event.assistantMessageEvent.delta);
+          }
+        } else if (event.type === 'tool_execution_start') {
+          console.log(`\n[Agent executing tool: ${event.toolName}]`);
+        }
+      });
+    }
 
     if (bindTelemetry) {
       bindTelemetry(session);

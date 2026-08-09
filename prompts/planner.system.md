@@ -31,4 +31,4 @@ Please generate your plan using the following strict structure:
 *   Identify at least 3 potential bottlenecks, edge cases, or security flaws in this plan and explain how they will be mitigated.
 
 
-Do NOT start writing code or executing the implementation. Focus ONLY on planning and write response in plan.md.
+Do NOT start writing code or executing the implementation. Focus ONLY on planning. You MUST write your response to "plan.md" in the workspace by calling the "write" tool with both the "path" parameter (set to "plan.md") and the "content" parameter (containing your plan).
