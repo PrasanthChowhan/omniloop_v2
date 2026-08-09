@@ -181,9 +181,8 @@ export class DeveloperService {
       const loader = new DefaultResourceLoader({
         cwd: this.workspacePath,
         agentDir: localAgentDir,
-        systemPromptOverride: () => this.telemetry
-          ? this.telemetry.getPromptText('developer-system')
-          : loadPrompt(this.workspacePath, 'developer.system.md'),
+        systemPromptOverride: () => (this.telemetry?.getPromptText('developer-system'))
+          || loadPrompt(this.workspacePath, 'developer.system.md'),
         noContextFiles: !this.useWorkspaceResources,
         noSkills: !this.useWorkspaceResources,
         noPromptTemplates: !this.useWorkspaceResources,
@@ -238,7 +237,7 @@ export class DeveloperService {
           });
 
           if (bindTelemetry) {
-            bindTelemetry(session, 'developer');
+            bindTelemetry(session, `developer - task ${nextTask.id} (attempt ${attempts})`);
           }
 
           if (isStreaming) {
@@ -255,13 +254,12 @@ export class DeveloperService {
             });
           }
 
-          const userPrompt = this.telemetry
-            ? this.telemetry.compilePrompt('developer-user', {
+          const userPrompt = (this.telemetry?.compilePrompt('developer-user', {
                 planContent,
                 taskId: nextTask.id,
                 taskDescription: nextTask.description,
-              })
-            : renderPrompt(loadPrompt(this.workspacePath, 'developer.user.md'), {
+              }))
+            || renderPrompt(loadPrompt(this.workspacePath, 'developer.user.md'), {
                 planContent,
                 taskId: nextTask.id,
                 taskDescription: nextTask.description,

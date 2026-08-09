@@ -2,6 +2,7 @@ import { LangfuseClient } from '@langfuse/client';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { LangfuseSpanProcessor } from '@langfuse/otel';
 import { startObservation, propagateAttributes } from '@langfuse/tracing';
+import * as crypto from 'crypto';
 import { DomainPrompt } from '../domain/prompt.types';
 import { loadPrompt, renderPrompt } from '../utils/prompt.util';
 
@@ -134,7 +135,7 @@ export class LangfuseIntegration {
               // Generate a valid 32-hexchar traceId from sessionId (MD5 is 32 hex chars)
               const traceId = sessionId.length === 32 
                 ? sessionId 
-                : require('crypto').createHash('md5').update(sessionId).digest('hex');
+                : crypto.createHash('md5').update(sessionId).digest('hex');
 
               const trace = startObservation(taskName, {
                 input: prompt || undefined,
@@ -205,11 +206,41 @@ export class LangfuseIntegration {
                 const domainPrompt = promptKey ? this.fetchedPrompts.get(promptKey) : undefined;
                 const promptObject = domainPrompt?.rawPromptObject;
 
+                const usage = assistantMessage?.usage;
+                let usageDetails: any = undefined;
+                let costDetails: any = undefined;
+
+                if (usage) {
+                  usageDetails = {
+                    input: usage.input ?? 0,
+                    output: usage.output ?? 0,
+                    total: (usage.input ?? 0) + (usage.output ?? 0) + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0),
+                  };
+                  if (usage.cacheRead) {
+                    usageDetails.input_cached_tokens = usage.cacheRead;
+                  }
+                  if (usage.cacheWrite) {
+                    usageDetails.input_cache_creation = usage.cacheWrite;
+                  }
+
+                  if (usage.cost) {
+                    costDetails = {
+                      total: usage.cost.total ?? 0,
+                    };
+                    if (usage.cost.input !== undefined) costDetails.input = usage.cost.input;
+                    if (usage.cost.output !== undefined) costDetails.output = usage.cost.output;
+                    if (usage.cost.cacheRead !== undefined) costDetails.input_cached_tokens = usage.cost.cacheRead;
+                    if (usage.cost.cacheWrite !== undefined) costDetails.input_cache_creation = usage.cost.cacheWrite;
+                  }
+                }
+
                 const generation = turnSpan.startObservation('llm', {
                   model: session.model?.id || 'unknown',
                   input: history,
                   output: output,
                   prompt: promptObject,
+                  usageDetails,
+                  costDetails,
                 }, { asType: 'generation' });
 
                 generation.end();
