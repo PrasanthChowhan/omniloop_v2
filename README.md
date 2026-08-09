@@ -83,6 +83,7 @@ omniloop --plan-file <path> [options]
 | `--plan-file <path>` | Bypass planning. Extract tasks from the specified plan markdown file and run the execution loop. |
 | `--stream` | Enable token streaming output to print the agent's response in real-time. |
 | `--no-edit` | Disable the `edit` tool. Recommended for local/small models that struggle with exact-match file patching. |
+| `--trace` | Enable Langfuse telemetry tracing (requires credentials in `.env`). |
 | `--help`, `-h` | Show help message. |
 
 ---

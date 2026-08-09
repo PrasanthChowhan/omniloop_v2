@@ -32,6 +32,7 @@ Options:
   --plan-file <path>         Bypass planning. Extract tasks from the specified plan markdown file and run the execution loop.
   --stream                   Enable token streaming output to print the agent's response in real-time.
   --no-edit                  Disable the 'edit' tool. Recommended for local/small models that struggle with exact-match file patching.
+  --trace                    Enable Langfuse telemetry tracing (requires credentials in the environment).
   --help, -h                 Show this help message.
 `);
 }
@@ -48,6 +49,7 @@ async function main() {
   const useWorkspaceResources = args.includes('--use-workspace-resources');
   const isStreaming = args.includes('--stream');
   const noEdit = args.includes('--no-edit');
+  const hasTrace = args.includes('--trace');
 
   // Parse Docker image option
   let customDockerImage: string | undefined;
@@ -89,17 +91,17 @@ async function main() {
     process.exit(1);
   }
 
-  const telemetry = new LangfuseIntegration();
-  const hasLangfuse = !!(process.env.LANGFUSE_PUBLIC_KEY && process.env.LANGFUSE_SECRET_KEY);
+  const hasLangfuse = hasTrace && !!(process.env.LANGFUSE_PUBLIC_KEY && process.env.LANGFUSE_SECRET_KEY);
+  const telemetry = hasLangfuse ? new LangfuseIntegration() : null;
 
   const bindTelemetry = (session: any, mode: string, parentSessionId?: string) => {
-    if (hasLangfuse) {
+    if (hasLangfuse && telemetry) {
       telemetry.bindSession(session, mode, parentSessionId);
     }
   };
 
   const cleanExit = async (code: number) => {
-    if (hasLangfuse) {
+    if (hasLangfuse && telemetry) {
       console.log('Flushing and shutting down telemetry...');
       await telemetry.flush();
       await telemetry.shutdown();
