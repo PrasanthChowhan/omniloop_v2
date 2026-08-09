@@ -1,16 +1,37 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
+const promptCache = new Map<string, string>();
+
 /**
  * Loads a prompt from the workspace prompts/ directory.
  * Throws an error if the file is missing.
  */
 export function loadPrompt(workspacePath: string, fileName: string): string {
-  const filePath = path.join(workspacePath, 'prompts', fileName);
-  if (!fs.existsSync(filePath)) {
-    throw new Error(`Required prompt file is missing: ${path.relative(workspacePath, filePath)}`);
+  // Check workspace first
+  const workspacePromptPath = path.join(workspacePath, 'prompts', fileName);
+  if (promptCache.has(workspacePromptPath)) {
+    return promptCache.get(workspacePromptPath)!;
   }
-  return fs.readFileSync(filePath, 'utf8');
+  if (fs.existsSync(workspacePromptPath)) {
+    const content = fs.readFileSync(workspacePromptPath, 'utf8');
+    promptCache.set(workspacePromptPath, content);
+    return content;
+  }
+
+  // Fallback to built-in prompt in the package root
+  const packageRoot = path.resolve(__dirname, '../..');
+  const packagePromptPath = path.join(packageRoot, 'prompts', fileName);
+  if (promptCache.has(packagePromptPath)) {
+    return promptCache.get(packagePromptPath)!;
+  }
+  if (fs.existsSync(packagePromptPath)) {
+    const content = fs.readFileSync(packagePromptPath, 'utf8');
+    promptCache.set(packagePromptPath, content);
+    return content;
+  }
+
+  throw new Error(`Required prompt file is missing: prompts${path.sep}${fileName}`);
 }
 
 /**

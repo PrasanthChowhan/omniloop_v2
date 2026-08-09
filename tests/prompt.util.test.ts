@@ -23,8 +23,8 @@ describe('Prompt Utilities', () => {
 
   it('should throw an error if prompts directory does not exist', () => {
     expect(() => {
-      loadPrompt(testWorkspace, 'planner.system.md');
-    }).toThrow('Required prompt file is missing: prompts\\planner.system.md');
+      loadPrompt(testWorkspace, 'nonexistent.md');
+    }).toThrow(`Required prompt file is missing: prompts${path.sep}nonexistent.md`);
   });
 
   it('should throw an error if prompts directory exists but file does not', () => {
@@ -32,8 +32,8 @@ describe('Prompt Utilities', () => {
     fs.mkdirSync(promptsDir);
 
     expect(() => {
-      loadPrompt(testWorkspace, 'planner.system.md');
-    }).toThrow('Required prompt file is missing: prompts\\planner.system.md');
+      loadPrompt(testWorkspace, 'nonexistent.md');
+    }).toThrow(`Required prompt file is missing: prompts${path.sep}nonexistent.md`);
   });
 
   it('should load prompt if file exists in prompts directory', () => {
