@@ -146,6 +146,7 @@ async function main() {
     const sessionJsonPath = sessionPath || path.join(omniloopDir, 'session.json');
 
     let sessionState: any;
+    let planContent = '';
 
     if (sessionPath) {
       console.log(`Loading existing session from: ${sessionPath}`);
@@ -154,11 +155,17 @@ async function main() {
       }
       sessionState = JSON.parse(fs.readFileSync(sessionPath, 'utf8'));
       taskDescription = sessionState.task || taskDescription || 'Resumed session';
+
+      const resolvedPlanPath = sessionState.planPath
+        ? (path.isAbsolute(sessionState.planPath) ? sessionState.planPath : path.join(workspacePath, sessionState.planPath))
+        : path.join(workspacePath, 'plan.md');
+      if (fs.existsSync(resolvedPlanPath)) {
+        planContent = fs.readFileSync(resolvedPlanPath, 'utf8');
+      }
     } else {
       // ==========================================
       // PHASE 1: Planner & Critique Loop
       // ==========================================
-      let planContent = '';
 
       if (planFilePath) {
         console.log(`Loading plan from file: ${planFilePath}`);
@@ -237,7 +244,7 @@ async function main() {
 
     // Resolve Docker image (CLI argument > Environment Variable > Auto-detection)
     const resolvedDockerImage =
-      customDockerImage || process.env.DOCKER_IMAGE || detectProjectImage(workspacePath);
+      customDockerImage || process.env.DOCKER_IMAGE || detectProjectImage(workspacePath, planContent);
     console.log(`Using Docker sandbox image: ${resolvedDockerImage}`);
 
     const developer = new DeveloperService(
