@@ -22,6 +22,7 @@
 ## Persistence Model
 - Local file system for intermediate state (e.g., `plan.md`).
 - Langfuse cloud for session traces and evaluation scores.
+- Local repository folder `resources/pi-agent` to contain and package the custom, in-house agent extensions.
 
 ## Deployment Assumptions
 - Distributed as an npm package or local CLI executable.

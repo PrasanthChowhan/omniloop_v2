@@ -8,7 +8,7 @@ This document defines the code placement, boundaries, and structure of the repos
 ├── .agents/          # Workspace-specific AI configurations
 ├── docs/             # Tier 2 detailed documentation
 ├── prompts/          # Developer agent system and user prompt templates
-├── resources/        # External resources and raw references
+├── resources/        # Raw references and the in-house local agent folder (pi-agent)
 ├── src/              # Application source code
 │   ├── cli/          # Command-line interface entry points
 │   ├── domain/       # Core business entities and interfaces
@@ -29,6 +29,7 @@ This document defines the code placement, boundaries, and structure of the repos
 | `src/modules/`        | Bounded business context logic and service orchestration.     | `planner/planner.service.ts`                   |
 | `src/utils/`          | Reusable pure utility functions and formatting helpers.       | `project.util.ts`, `prompt.util.ts`            |
 | `prompts/`            | Markdown prompt templates for each agent role.                | `developer.system.md`, `developer.user.md`     |
+| `resources/`          | Raw reference materials and local agent configuration. Contains the in-house extension packages. | `pi-agent/npm/...`                          |
 | `test/`               | Sandbox execution workspace. All agent output is git-ignored. Task fixture files (e.g., `dummy-tasks.json`) are tracked. | `dummy-tasks.json`                    |
 | `tests/`              | Unit, integration, and end-to-end test suites.                | `planner.service.test.ts`                      |
 
@@ -74,6 +75,7 @@ All imports must flow in a single direction to prevent circular dependencies and
 ## Principles
 
 - **One-Responsibility-Per-File:** Files must do exactly one thing. File size is a primary signal to refactor or split responsibilities.
+- **In-House Extensions & Automatic Patching:** Customizations or patches to third-party SDK extensions (like `pi-langfuse`) must be vendored inside `resources/pi-agent/`. To ensure reproducibility and prevent updates from erasing modifications, patches must be applied programmatically using automated scripts (e.g., [copy-extension.js](file:///e:/00_HeadQuaters/50_Projects/omniloop_v2/scripts/copy-extension.js)) executed after compilation.
 
 ## Further Reading
 

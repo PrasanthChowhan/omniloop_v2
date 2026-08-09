@@ -2,6 +2,7 @@ import type { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import * as fs from 'fs';
 import * as path from 'path';
 import { loadPrompt, renderPrompt } from '../../utils/prompt.util';
+import { getAgentModule, getModelRuntime } from '../../infrastructure/agent.module';
 
 export class PlannerService {
   private session: any;
@@ -20,15 +21,18 @@ export class PlannerService {
   public async initialize(bindTelemetry?: (session: any) => void): Promise<void> {
     if (this.session) return; // Already warm in memory
 
-    const { ModelRuntime, DefaultResourceLoader, getAgentDir, createAgentSession, SessionManager } =
-      await eval("import('@earendil-works/pi-coding-agent')");
+    const { DefaultResourceLoader, createAgentSession, SessionManager } =
+      await getAgentModule();
 
-    this.modelRuntime = await ModelRuntime.create();
+    this.modelRuntime = await getModelRuntime();
+
+    const codebaseRoot = path.resolve(__dirname, '../../..');
+    const localAgentDir = path.join(codebaseRoot, 'resources/pi-agent');
 
     // We use a custom system prompt override to define the Planner's goal
     const loader = new DefaultResourceLoader({
       cwd: this.workspacePath,
-      agentDir: getAgentDir(),
+      agentDir: localAgentDir,
       systemPromptOverride: () => loadPrompt(this.workspacePath, 'planner.system.md'),
       noContextFiles: !this.useWorkspaceResources,
       noSkills: !this.useWorkspaceResources,

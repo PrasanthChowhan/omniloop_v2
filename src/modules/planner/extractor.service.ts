@@ -1,5 +1,7 @@
+import * as path from 'path';
 import { TaskStep } from '../../domain/session.types';
 import { loadPrompt, renderPrompt } from '../../utils/prompt.util';
+import { getAgentModule, getModelRuntime } from '../../infrastructure/agent.module';
 
 export class ExtractorService {
   private workspacePath: string;
@@ -17,13 +19,16 @@ export class ExtractorService {
     planContent: string,
     bindTelemetry?: (session: any) => void
   ): Promise<TaskStep[]> {
-    const { ModelRuntime, DefaultResourceLoader, getAgentDir, createAgentSession, SessionManager } =
-      await eval("import('@earendil-works/pi-coding-agent')");
-    const modelRuntime = await ModelRuntime.create();
+    const { DefaultResourceLoader, createAgentSession, SessionManager } =
+      await getAgentModule();
+    const modelRuntime = await getModelRuntime();
+
+    const codebaseRoot = path.resolve(__dirname, '../../..');
+    const localAgentDir = path.join(codebaseRoot, 'resources/pi-agent');
 
     const loader = new DefaultResourceLoader({
       cwd: this.workspacePath,
-      agentDir: getAgentDir(),
+      agentDir: localAgentDir,
       systemPromptOverride: () => loadPrompt(this.workspacePath, 'extractor.system.md'),
       noContextFiles: !this.useWorkspaceResources,
       noSkills: !this.useWorkspaceResources,

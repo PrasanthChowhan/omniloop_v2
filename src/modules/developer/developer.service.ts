@@ -6,12 +6,14 @@ import * as readline from 'readline';
 import { DockerService } from '../../infrastructure/docker.service';
 import { TaskStep } from '../../domain/session.types';
 import { loadPrompt, renderPrompt } from '../../utils/prompt.util';
+import { getAgentModule, getModelRuntime } from '../../infrastructure/agent.module';
 
 export class DeveloperService {
   private workspacePath: string;
   private dockerService: DockerService;
   private sessionPath: string;
   private useWorkspaceResources: boolean;
+  private sessionCache: any = null;
 
   constructor(
     workspacePath: string = process.cwd(),
@@ -46,9 +48,14 @@ export class DeveloperService {
    * Loads the session state.
    */
   private loadSession(): any {
+    if (this.sessionCache) {
+      return JSON.parse(JSON.stringify(this.sessionCache));
+    }
     if (fs.existsSync(this.sessionPath)) {
       try {
-        return JSON.parse(fs.readFileSync(this.sessionPath, 'utf8'));
+        const sessionState = JSON.parse(fs.readFileSync(this.sessionPath, 'utf8'));
+        this.sessionCache = sessionState;
+        return JSON.parse(JSON.stringify(this.sessionCache));
       } catch (e) {
         throw new Error(`Failed to parse session file: ${this.sessionPath}`);
       }
@@ -61,6 +68,7 @@ export class DeveloperService {
    */
   private saveSession(sessionState: any): void {
     sessionState.updatedAt = new Date().toISOString();
+    this.sessionCache = JSON.parse(JSON.stringify(sessionState));
     fs.writeFileSync(this.sessionPath, JSON.stringify(sessionState, null, 2), 'utf8');
   }
 
@@ -100,12 +108,13 @@ export class DeveloperService {
       const {
         createAgentSession,
         SessionManager,
-        ModelRuntime,
         DefaultResourceLoader,
         defineTool,
-        getAgentDir,
-      } = await eval("import('@earendil-works/pi-coding-agent')");
-      const modelRuntime = await ModelRuntime.create();
+      } = await getAgentModule();
+      const modelRuntime = await getModelRuntime();
+
+      const codebaseRoot = path.resolve(__dirname, '../../..');
+      const localAgentDir = path.join(codebaseRoot, 'resources/pi-agent');
 
       // Custom tool to run commands inside the sandbox container
       const sandboxRunCommandTool = defineTool({
@@ -161,6 +170,35 @@ export class DeveloperService {
 
       console.log('Orchestrating task execution loop...');
 
+      const planContent = fs.existsSync(path.join(this.workspacePath, 'plan.md'))
+        ? fs.readFileSync(path.join(this.workspacePath, 'plan.md'), 'utf8')
+        : '';
+
+      const developerUserPrompt = loadPrompt(this.workspacePath, 'developer.user.md');
+
+      const loader = new DefaultResourceLoader({
+        cwd: this.workspacePath,
+        agentDir: localAgentDir,
+        systemPromptOverride: () => loadPrompt(this.workspacePath, 'developer.system.md'),
+        noContextFiles: !this.useWorkspaceResources,
+        noSkills: !this.useWorkspaceResources,
+        noPromptTemplates: !this.useWorkspaceResources,
+        noThemes: !this.useWorkspaceResources,
+      });
+      await loader.reload();
+
+      const toolsWhitelist = [
+        'read',
+        'write',
+        'grep',
+        'find',
+        'sandbox_run_command',
+        'update_task_status',
+      ];
+      if (!noEdit) {
+        toolsWhitelist.push('edit');
+      }
+
       // eslint-disable-next-line no-constant-condition
       while (true) {
         const sessionState = this.loadSession();
@@ -185,30 +223,6 @@ export class DeveloperService {
         while (attempts < maxRetries) {
           attempts++;
           console.log(`Attempt ${attempts}/${maxRetries} for Task ${nextTask.id}...`);
-
-          const codebaseRoot = path.resolve(__dirname, '../../..');
-          const loader = new DefaultResourceLoader({
-            cwd: this.workspacePath,
-            agentDir: getAgentDir(),
-            systemPromptOverride: () => loadPrompt(codebaseRoot, 'developer.system.md'),
-            noContextFiles: !this.useWorkspaceResources,
-            noSkills: !this.useWorkspaceResources,
-            noPromptTemplates: !this.useWorkspaceResources,
-            noThemes: !this.useWorkspaceResources,
-          });
-          await loader.reload();
-
-          const toolsWhitelist = [
-            'read',
-            'write',
-            'grep',
-            'find',
-            'sandbox_run_command',
-            'update_task_status',
-          ];
-          if (!noEdit) {
-            toolsWhitelist.push('edit');
-          }
 
           const { session } = await createAgentSession({
             cwd: this.workspacePath,
@@ -237,11 +251,6 @@ export class DeveloperService {
             });
           }
 
-          const planContent = fs.existsSync(path.join(this.workspacePath, 'plan.md'))
-            ? fs.readFileSync(path.join(this.workspacePath, 'plan.md'), 'utf8')
-            : '';
-
-          const developerUserPrompt = loadPrompt(codebaseRoot, 'developer.user.md');
           const userPrompt = renderPrompt(developerUserPrompt, {
             planContent,
             taskId: nextTask.id,
