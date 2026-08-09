@@ -2,20 +2,24 @@ import * as path from 'path';
 import { CritiqueResult } from '../../domain/session.types';
 import { loadPrompt, renderPrompt } from '../../utils/prompt.util';
 import { getAgentModule, getModelRuntime } from '../../infrastructure/agent.module';
+import { LangfuseIntegration } from '../../infrastructure/langfuse.integration';
 
 export class CritiqueService {
   private workspacePath: string;
   private useWorkspaceResources: boolean;
   private isStreaming: boolean;
+  private telemetry: LangfuseIntegration | null;
 
   constructor(
     workspacePath: string = process.cwd(),
     useWorkspaceResources: boolean = false,
-    isStreaming: boolean = false
+    isStreaming: boolean = false,
+    telemetry: LangfuseIntegration | null = null
   ) {
     this.workspacePath = workspacePath;
     this.useWorkspaceResources = useWorkspaceResources;
     this.isStreaming = isStreaming;
+    this.telemetry = telemetry;
   }
 
   /**
@@ -33,7 +37,9 @@ export class CritiqueService {
     const loader = new DefaultResourceLoader({
       cwd: this.workspacePath,
       agentDir: localAgentDir,
-      systemPromptOverride: () => loadPrompt(this.workspacePath, 'critique.system.md'),
+      systemPromptOverride: () => this.telemetry
+        ? this.telemetry.getPromptText('critique-system')
+        : loadPrompt(this.workspacePath, 'critique.system.md'),
       noContextFiles: !this.useWorkspaceResources,
       noSkills: !this.useWorkspaceResources,
       noPromptTemplates: !this.useWorkspaceResources,
@@ -74,8 +80,9 @@ export class CritiqueService {
     });
 
     // Send the plan content for critique
-    const critiqueUserPrompt = loadPrompt(this.workspacePath, 'critique.user.md');
-    const userPrompt = renderPrompt(critiqueUserPrompt, { planContent });
+    const userPrompt = this.telemetry
+      ? this.telemetry.compilePrompt('critique-user', { planContent })
+      : renderPrompt(loadPrompt(this.workspacePath, 'critique.user.md'), { planContent });
     await session.prompt(userPrompt);
 
     const isApproved = critiqueFeedback.trim().toUpperCase().startsWith('APPROVED');

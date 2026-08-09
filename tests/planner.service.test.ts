@@ -35,6 +35,7 @@ jest.mock(
       },
       DefaultResourceLoader: jest.fn(),
       getAgentDir: jest.fn(),
+      defineTool: jest.fn((options) => options),
     };
   },
   { virtual: true }

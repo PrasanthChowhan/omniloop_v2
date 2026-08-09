@@ -2,14 +2,21 @@ import * as path from 'path';
 import { TaskStep } from '../../domain/session.types';
 import { loadPrompt, renderPrompt } from '../../utils/prompt.util';
 import { getAgentModule, getModelRuntime } from '../../infrastructure/agent.module';
+import { LangfuseIntegration } from '../../infrastructure/langfuse.integration';
 
 export class ExtractorService {
   private workspacePath: string;
   private useWorkspaceResources: boolean;
+  private telemetry: LangfuseIntegration | null;
 
-  constructor(workspacePath: string = process.cwd(), useWorkspaceResources: boolean = false) {
+  constructor(
+    workspacePath: string = process.cwd(),
+    useWorkspaceResources: boolean = false,
+    telemetry: LangfuseIntegration | null = null
+  ) {
     this.workspacePath = workspacePath;
     this.useWorkspaceResources = useWorkspaceResources;
+    this.telemetry = telemetry;
   }
 
   /**
@@ -29,7 +36,9 @@ export class ExtractorService {
     const loader = new DefaultResourceLoader({
       cwd: this.workspacePath,
       agentDir: localAgentDir,
-      systemPromptOverride: () => loadPrompt(this.workspacePath, 'extractor.system.md'),
+      systemPromptOverride: () => this.telemetry
+        ? this.telemetry.getPromptText('extractor-system')
+        : loadPrompt(this.workspacePath, 'extractor.system.md'),
       noContextFiles: !this.useWorkspaceResources,
       noSkills: !this.useWorkspaceResources,
       noPromptTemplates: !this.useWorkspaceResources,
@@ -57,8 +66,9 @@ export class ExtractorService {
       }
     });
 
-    const extractorUserPrompt = loadPrompt(this.workspacePath, 'extractor.user.md');
-    const userPrompt = renderPrompt(extractorUserPrompt, { planContent });
+    const userPrompt = this.telemetry
+      ? this.telemetry.compilePrompt('extractor-user', { planContent })
+      : renderPrompt(loadPrompt(this.workspacePath, 'extractor.user.md'), { planContent });
     await session.prompt(userPrompt);
 
     // Clean up markdown block wrapping if present

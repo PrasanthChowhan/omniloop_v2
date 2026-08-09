@@ -8,12 +8,13 @@
 - **CLI Parser:** Uses `process.argv` for lightweight argument handling. Supports `--tasks`, `--loop`, `--resume`, `--plan-file`, `--stream`, and `--no-edit` flags.
 - **Planner Service:** Manages the stateful "Warm Planner".
 - **Critique Service:** Manages the stateless "Fresh Critique" evaluation.
+- **Extractor Service:** Stateless agent that parses the approved markdown plan into a structured task list.
 - **Developer Service:** Orchestrates the "Ralph Loop". Each task is executed in a fresh agent session with a 3-attempt retry limit. Supports `--no-edit` mode for local/small model compatibility.
 - **Sandbox Manager:** Interacts with the container daemon to spin up and tear down execution environments.
 
 ## Interfaces
 - **Pi Agent SDK:** Utilized strictly as an in-process library `@earendil-works/pi-coding-agent`.
-- **Langfuse API:** Receives telemetry, traces, and LLM generation metrics.
+- **Langfuse API:** Receives telemetry traces, LLM generation metrics, and versioned prompt content. Prompts are pre-fetched at startup and compiled at runtime. Each generation span is linked to the exact prompt version used.
 
 ## Protocols
 - Local inter-process communication (or Docker API) for sandbox interactions.

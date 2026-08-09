@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { loadPrompt, renderPrompt } from '../../utils/prompt.util';
 import { getAgentModule, getModelRuntime } from '../../infrastructure/agent.module';
+import { LangfuseIntegration } from '../../infrastructure/langfuse.integration';
 
 export class PlannerService {
   private session: any;
@@ -11,15 +12,18 @@ export class PlannerService {
   private workspacePath: string;
   private useWorkspaceResources: boolean;
   private isStreaming: boolean;
+  private telemetry: LangfuseIntegration | null;
 
   constructor(
     workspacePath: string = process.cwd(),
     useWorkspaceResources: boolean = false,
-    isStreaming: boolean = false
+    isStreaming: boolean = false,
+    telemetry: LangfuseIntegration | null = null
   ) {
     this.workspacePath = workspacePath;
     this.useWorkspaceResources = useWorkspaceResources;
     this.isStreaming = isStreaming;
+    this.telemetry = telemetry;
   }
 
   /**
@@ -40,7 +44,9 @@ export class PlannerService {
     const loader = new DefaultResourceLoader({
       cwd: this.workspacePath,
       agentDir: localAgentDir,
-      systemPromptOverride: () => loadPrompt(this.workspacePath, 'planner.system.md'),
+      systemPromptOverride: () => this.telemetry
+        ? this.telemetry.getPromptText('planner-system')
+        : loadPrompt(this.workspacePath, 'planner.system.md'),
       noContextFiles: !this.useWorkspaceResources,
       noSkills: !this.useWorkspaceResources,
       noPromptTemplates: !this.useWorkspaceResources,
@@ -115,8 +121,9 @@ export class PlannerService {
     await this.initialize(bindTelemetry);
 
     // Prompt the planner
-    const plannerUserPrompt = loadPrompt(this.workspacePath, 'planner.user.md');
-    const userPrompt = renderPrompt(plannerUserPrompt, { task });
+    const userPrompt = this.telemetry
+      ? this.telemetry.compilePrompt('planner-user', { task })
+      : renderPrompt(loadPrompt(this.workspacePath, 'planner.user.md'), { task });
     await this.session.prompt(userPrompt);
 
     // Read the plan written to plan.md

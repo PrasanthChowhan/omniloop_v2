@@ -1,4 +1,6 @@
 import { Langfuse } from 'langfuse';
+import { DomainPrompt } from '../domain/prompt.types';
+import { loadPrompt, renderPrompt } from '../utils/prompt.util';
 
 export class LangfuseIntegration {
   private langfuse: Langfuse;
@@ -7,6 +9,8 @@ export class LangfuseIntegration {
   private toolSpans: Map<string, Map<string, any>> = new Map();
   private prompts: Map<string, string> = new Map();
   private systemPrompts: Map<string, string> = new Map();
+  private fetchedPrompts: Map<string, DomainPrompt> = new Map();
+
 
   constructor() {
     // Read from environment variables if present
@@ -16,6 +20,82 @@ export class LangfuseIntegration {
       baseUrl: process.env.LANGFUSE_BASE_URL || 'https://cloud.langfuse.com',
     });
   }
+
+  /**
+   * Pre-fetches prompts from Langfuse with local fallbacks.
+   */
+  public async preFetchPrompts(workspacePath: string): Promise<void> {
+    const promptKeys = [
+      { key: 'planner-system', fileName: 'planner.system.md' },
+      { key: 'planner-user', fileName: 'planner.user.md' },
+      { key: 'critique-system', fileName: 'critique.system.md' },
+      { key: 'critique-user', fileName: 'critique.user.md' },
+      { key: 'developer-system', fileName: 'developer.system.md' },
+      { key: 'developer-user', fileName: 'developer.user.md' },
+      { key: 'extractor-system', fileName: 'extractor.system.md' },
+      { key: 'extractor-user', fileName: 'extractor.user.md' },
+    ];
+
+    for (const item of promptKeys) {
+      let localTemplate = '';
+      try {
+        localTemplate = loadPrompt(workspacePath, item.fileName);
+      } catch (err) {
+        console.warn(`Local fallback prompt not found for ${item.fileName}:`, err);
+      }
+
+      const cacheTtlSeconds = process.env.NODE_ENV === 'test' || process.env.LANGFUSE_CACHE_TTL === '0' ? 0 : 60;
+
+      try {
+        const prompt = await this.langfuse.getPrompt(item.key, undefined, {
+          label: 'production',
+          cacheTtlSeconds,
+          fallback: localTemplate || undefined,
+        });
+
+        this.fetchedPrompts.set(item.key, {
+          name: item.key,
+          version: prompt.version ?? 0,
+          text: prompt.prompt || localTemplate,
+          compile: (vars: Record<string, string | undefined>) => {
+            const cleanVars: Record<string, string> = {};
+            for (const [k, v] of Object.entries(vars)) {
+              if (v !== undefined) {
+                cleanVars[k] = v;
+              }
+            }
+            return prompt.compile(cleanVars);
+          },
+          rawPromptObject: prompt,
+        });
+      } catch (err) {
+        console.warn(`Failed to fetch prompt '${item.key}' from Langfuse. Using local fallback. Error:`, err);
+        this.fetchedPrompts.set(item.key, {
+          name: item.key,
+          version: 0,
+          text: localTemplate,
+          compile: (vars: Record<string, string | undefined>) => renderPrompt(localTemplate, vars),
+        });
+      }
+    }
+  }
+
+  /**
+   * Synchronously retrieves the pre-fetched prompt text.
+   */
+  public getPromptText(name: string): string {
+    const prompt = this.fetchedPrompts.get(name);
+    return prompt ? prompt.text : '';
+  }
+
+  /**
+   * Synchronously compiles the pre-fetched prompt.
+   */
+  public compilePrompt(name: string, vars: Record<string, string | undefined>): string {
+    const prompt = this.fetchedPrompts.get(name);
+    return prompt ? prompt.compile(vars) : '';
+  }
+
 
   /**
    * Bind the Langfuse telemetry to a Pi Agent Session.
@@ -99,11 +179,16 @@ export class LangfuseIntegration {
               const systemPrompt = this.systemPrompts.get(sessionId);
               const history = getChatHistory(session, systemPrompt);
 
+              const promptKey = getPromptKeyForTaskName(taskName);
+              const domainPrompt = promptKey ? this.fetchedPrompts.get(promptKey) : undefined;
+              const promptObject = domainPrompt?.rawPromptObject;
+
               turnSpan.generation({
                 name: 'LLM Response',
                 model: session.model?.id || 'unknown',
                 input: history,
                 output: output,
+                prompt: promptObject,
               });
 
               turnSpan.update({
@@ -273,4 +358,20 @@ function getChatHistory(session: any, systemPrompt?: string): any[] {
   } catch {
     return [];
   }
+}
+
+function getPromptKeyForTaskName(taskName: string): string | undefined {
+  if (taskName === 'Planner') {
+    return 'planner-system';
+  }
+  if (taskName.startsWith('Critique')) {
+    return 'critique-system';
+  }
+  if (taskName.startsWith('Developer')) {
+    return 'developer-system';
+  }
+  if (taskName === 'Extractor') {
+    return 'extractor-system';
+  }
+  return undefined;
 }

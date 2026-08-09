@@ -92,21 +92,31 @@ async function main() {
     process.exit(1);
   }
 
+  let workspacePath = process.cwd();
+  if (fs.existsSync(path.join(workspacePath, 'test'))) {
+    workspacePath = path.join(workspacePath, 'test');
+  }
+
   const hasLangfuse = hasTrace && !!(process.env.LANGFUSE_PUBLIC_KEY && process.env.LANGFUSE_SECRET_KEY);
   const telemetry = hasLangfuse ? new LangfuseIntegration() : null;
+
+  if (hasLangfuse && telemetry) {
+    console.log('Pre-fetching prompts from Langfuse...');
+    await telemetry.preFetchPrompts(workspacePath);
+  }
 
   const bindTelemetry = (session: any, mode: string, parentSessionId?: string) => {
     if (hasLangfuse && telemetry) {
       let systemPrompt: string | undefined;
       try {
         if (mode === 'Planner') {
-          systemPrompt = loadPrompt(workspacePath, 'planner.system.md');
+          systemPrompt = telemetry.getPromptText('planner-system') || loadPrompt(workspacePath, 'planner.system.md');
         } else if (mode.startsWith('Critique')) {
-          systemPrompt = loadPrompt(workspacePath, 'critique.system.md');
+          systemPrompt = telemetry.getPromptText('critique-system') || loadPrompt(workspacePath, 'critique.system.md');
         } else if (mode.startsWith('Developer')) {
-          systemPrompt = loadPrompt(workspacePath, 'developer.system.md');
+          systemPrompt = telemetry.getPromptText('developer-system') || loadPrompt(workspacePath, 'developer.system.md');
         } else if (mode === 'Extractor') {
-          systemPrompt = loadPrompt(workspacePath, 'extractor.system.md');
+          systemPrompt = telemetry.getPromptText('extractor-system') || loadPrompt(workspacePath, 'extractor.system.md');
         }
       } catch (err) {
         // Fallback if loadPrompt fails
@@ -124,10 +134,7 @@ async function main() {
     process.exit(code);
   };
 
-  let workspacePath = process.cwd();
-  if (fs.existsSync(path.join(workspacePath, 'test'))) {
-    workspacePath = path.join(workspacePath, 'test');
-  }
+
   console.log(`Workspace directory: ${workspacePath}`);
 
   try {
@@ -161,8 +168,8 @@ async function main() {
         taskDescription = taskDescription || `Execution from ${path.basename(planFilePath)}`;
       } else {
         console.log('\n--- Phase 1: Planning & Critique ---');
-        const planner = new PlannerService(workspacePath, useWorkspaceResources, isStreaming);
-        const critique = new CritiqueService(workspacePath, useWorkspaceResources, isStreaming);
+        const planner = new PlannerService(workspacePath, useWorkspaceResources, isStreaming, telemetry);
+        const critique = new CritiqueService(workspacePath, useWorkspaceResources, isStreaming, telemetry);
 
         let loopCount = 0;
         const maxLoops = Number(process.env.MAX_CRITIQUE_LOOPS) || 5;
@@ -200,7 +207,7 @@ async function main() {
       }
 
       console.log('Extracting structured task list from plan...');
-      const extractor = new ExtractorService(workspacePath, useWorkspaceResources);
+      const extractor = new ExtractorService(workspacePath, useWorkspaceResources, telemetry);
       const tasks = await extractor.extractTasks(planContent, (s) => bindTelemetry(s, 'Extractor'));
 
       sessionState = {
@@ -236,7 +243,8 @@ async function main() {
       workspacePath,
       resolvedDockerImage,
       useWorkspaceResources,
-      sessionJsonPath
+      sessionJsonPath,
+      telemetry
     );
 
     if (hasLangfuse) {

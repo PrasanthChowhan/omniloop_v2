@@ -24,12 +24,13 @@ Developers and AI practitioners looking to automate complex coding tasks via a r
 - `session.json`: The state file stored at `.omniloop/session.json` which tracks the structured task list and execution status.
 
 ## State/Data Flow Overview
-User Input -> CLI -> Warm Planner -> Plan Draft -> Fresh Critique -> (Iterate if needed) -> Final Plan -> Extractor -> session.json -> Developer Agent -> Sandbox Tool Execution -> Telemetry (Langfuse).
+User Input -> CLI -> (Prompt Pre-fetch from Langfuse) -> Warm Planner -> Plan Draft -> Fresh Critique -> (Iterate if needed) -> Final Plan -> Extractor -> session.json -> Developer Agent -> Sandbox Tool Execution -> Telemetry (Langfuse, with prompt version links).
 
 ## Assumptions
 - Uses the Pi Agent SDK as an in-process library.
 - Does not conflict with globally installed Pi Agent CLI tools.
 - Telemetry is handled seamlessly via Langfuse integrations.
+- When Langfuse credentials are present, prompts are fetched from Langfuse Prompt Management at startup and linked to each generation trace. Local `prompts/*.md` files are used as offline fallbacks.
 
 ## Further Reading
 - [Architecture Details](./ARCHITECTURE.md)

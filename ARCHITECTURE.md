@@ -24,7 +24,7 @@ This document defines the code placement, boundaries, and structure of the repos
 | Directory             | Responsibility / Placement Rule                               | Examples                                       |
 | --------------------- | ------------------------------------------------------------- | ---------------------------------------------- |
 | `src/cli/`            | Command-line interface parsing and app lifecycle.             | `index.ts`                                     |
-| `src/domain/`         | Core types, interfaces, and entities. No I/O or side-effects. | `session.types.ts`, `template.entity.ts`       |
+| `src/domain/`         | Core types, interfaces, and entities. No I/O or side-effects. | `session.types.ts`, `template.entity.ts`, `prompt.types.ts` |
 | `src/infrastructure/` | Wrappers & adapters for 3rd-party services and APIs.          | `langfuse.integration.ts`, `docker.service.ts` |
 | `src/modules/`        | Bounded business context logic and service orchestration.     | `planner/planner.service.ts`                   |
 | `src/utils/`          | Reusable pure utility functions and formatting helpers.       | `project.util.ts`, `prompt.util.ts`            |
@@ -71,6 +71,7 @@ All imports must flow in a single direction to prevent circular dependencies and
 
 - **Anti-Leakage Adapters:** All external platforms (e.g. Langfuse, Docker CLI) must be wrapped inside `infrastructure` adapters.
 - **Contract Mapping:** The adapters must map 3rd-party shapes/exceptions into `domain` interfaces or throw structured domain errors. No raw 3rd-party exceptions or models should bleed into `modules` or `cli`.
+- **Prompt Versioning:** Versioned prompts are fetched from Langfuse at CLI startup via `LangfuseIntegration.preFetchPrompts()`. The fetched `DomainPrompt` objects are cached in-memory and injected into service constructors as a dependency. Services resolve prompts synchronously from the cache at runtime; network fallback to local files is handled transparently inside the infrastructure layer.
 
 ## Principles
 

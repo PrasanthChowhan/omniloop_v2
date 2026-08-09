@@ -19,6 +19,8 @@ When a decision is made that impacts the [ARCHITECTURE.md](file:///e:/00_HeadQua
   Resolves data corruption issues in concurrent agent stages by introducing session-ID mapped spans and clean exit flush handlers.
 - **[ADR 0005: Local Telemetry Setup and Crash Fix](file:///e:/00_HeadQuaters/50_Projects/omniloop_v2/docs/decisions/0005-local-telemetry-setup.md)**  
   Decouples the CLI from global computer dependencies and introduces fallback isolation to prevent local telemetry issues from crashing the agent harness.
+- **[ADR 0007: Langfuse Prompt Versioning via Pre-fetch and DI](file:///e:/00_HeadQuaters/50_Projects/omniloop_v2/docs/decisions/0007-langfuse-prompt-versioning.md)**  
+  Introduces a startup pre-fetch strategy to resolve Langfuse versioned prompts synchronously inside `DefaultResourceLoader` callbacks and link each generation trace to its exact prompt version.
 
 ### 🤖 Agent Prompts & Interactions
 - **[ADR 0006: Separation of System and User Prompts](file:///e:/00_HeadQuaters/50_Projects/omniloop_v2/docs/decisions/0006-separation-system-user-prompts.md)**  

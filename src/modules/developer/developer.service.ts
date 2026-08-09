@@ -7,6 +7,7 @@ import { DockerService } from '../../infrastructure/docker.service';
 import { TaskStep } from '../../domain/session.types';
 import { loadPrompt, renderPrompt } from '../../utils/prompt.util';
 import { getAgentModule, getModelRuntime } from '../../infrastructure/agent.module';
+import { LangfuseIntegration } from '../../infrastructure/langfuse.integration';
 
 export class DeveloperService {
   private workspacePath: string;
@@ -14,17 +15,20 @@ export class DeveloperService {
   private sessionPath: string;
   private useWorkspaceResources: boolean;
   private sessionCache: any = null;
+  private telemetry: LangfuseIntegration | null;
 
   constructor(
     workspacePath: string = process.cwd(),
     image?: string,
     useWorkspaceResources: boolean = false,
-    sessionPath?: string
+    sessionPath?: string,
+    telemetry: LangfuseIntegration | null = null
   ) {
     this.workspacePath = workspacePath;
     this.dockerService = new DockerService({ workspacePath, image });
     this.sessionPath = sessionPath || path.join(this.workspacePath, '.omniloop', 'session.json');
     this.useWorkspaceResources = useWorkspaceResources;
+    this.telemetry = telemetry;
   }
 
   /**
@@ -174,12 +178,12 @@ export class DeveloperService {
         ? fs.readFileSync(path.join(this.workspacePath, 'plan.md'), 'utf8')
         : '';
 
-      const developerUserPrompt = loadPrompt(this.workspacePath, 'developer.user.md');
-
       const loader = new DefaultResourceLoader({
         cwd: this.workspacePath,
         agentDir: localAgentDir,
-        systemPromptOverride: () => loadPrompt(this.workspacePath, 'developer.system.md'),
+        systemPromptOverride: () => this.telemetry
+          ? this.telemetry.getPromptText('developer-system')
+          : loadPrompt(this.workspacePath, 'developer.system.md'),
         noContextFiles: !this.useWorkspaceResources,
         noSkills: !this.useWorkspaceResources,
         noPromptTemplates: !this.useWorkspaceResources,
@@ -251,11 +255,17 @@ export class DeveloperService {
             });
           }
 
-          const userPrompt = renderPrompt(developerUserPrompt, {
-            planContent,
-            taskId: nextTask.id,
-            taskDescription: nextTask.description,
-          });
+          const userPrompt = this.telemetry
+            ? this.telemetry.compilePrompt('developer-user', {
+                planContent,
+                taskId: nextTask.id,
+                taskDescription: nextTask.description,
+              })
+            : renderPrompt(loadPrompt(this.workspacePath, 'developer.user.md'), {
+                planContent,
+                taskId: nextTask.id,
+                taskDescription: nextTask.description,
+              });
 
           try {
             await session.prompt(userPrompt);
