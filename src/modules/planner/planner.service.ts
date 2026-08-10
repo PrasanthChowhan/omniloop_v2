@@ -5,6 +5,7 @@ import * as path from 'path';
 import { loadPrompt, renderPrompt } from '../../utils/prompt.util';
 import { getAgentModule, getModelRuntime } from '../../infrastructure/agent.module';
 import { LangfuseIntegration } from '../../infrastructure/langfuse.integration';
+import { AgentLogger } from '../../utils/logger.util';
 
 export class PlannerService {
   private session: any;
@@ -13,17 +14,20 @@ export class PlannerService {
   private useWorkspaceResources: boolean;
   private isStreaming: boolean;
   private telemetry: LangfuseIntegration | null;
+  private logger: AgentLogger;
 
   constructor(
     workspacePath: string = process.cwd(),
     useWorkspaceResources: boolean = false,
     isStreaming: boolean = false,
-    telemetry: LangfuseIntegration | null = null
+    telemetry: LangfuseIntegration | null = null,
+    logger?: AgentLogger
   ) {
     this.workspacePath = workspacePath;
     this.useWorkspaceResources = useWorkspaceResources;
     this.isStreaming = isStreaming;
     this.telemetry = telemetry;
+    this.logger = logger || new AgentLogger(workspacePath);
   }
 
   /**
@@ -95,18 +99,8 @@ export class PlannerService {
 
     this.session = session;
 
-    if (this.isStreaming) {
-      session.subscribe((event: any) => {
-        if (event.type === 'message_update') {
-          if (event.assistantMessageEvent?.type === 'text_delta') {
-            process.stdout.write(event.assistantMessageEvent.delta);
-          } else if (event.assistantMessageEvent?.type === 'thinking_delta') {
-            process.stdout.write(event.assistantMessageEvent.delta);
-          }
-        } else if (event.type === 'tool_execution_start') {
-          console.log(`\n[Agent executing tool: ${event.toolName}]`);
-        }
-      });
+    if (this.logger) {
+      this.logger.bindSession(session, 'Planner', this.isStreaming);
     }
 
     if (bindTelemetry) {

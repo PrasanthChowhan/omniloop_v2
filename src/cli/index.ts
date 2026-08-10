@@ -8,6 +8,7 @@ import { CritiqueService } from '../modules/critique/critique.service';
 import { ExtractorService } from '../modules/planner/extractor.service';
 import { DeveloperService } from '../modules/developer/developer.service';
 import { LangfuseIntegration } from '../infrastructure/langfuse.integration';
+import { AgentLogger } from '../utils/logger.util';
 import { detectProjectImage } from '../utils/project.util';
 import { loadPrompt } from '../utils/prompt.util';
 
@@ -99,6 +100,8 @@ async function main() {
 
   const hasLangfuse = hasTrace && !!(process.env.LANGFUSE_PUBLIC_KEY && process.env.LANGFUSE_SECRET_KEY);
   const telemetry = hasLangfuse ? new LangfuseIntegration() : null;
+  const logger = new AgentLogger(workspacePath, hasTrace);
+  logger.clear();
 
   if (hasLangfuse && telemetry) {
     console.log('Pre-fetching prompts from Langfuse...');
@@ -176,8 +179,8 @@ async function main() {
         taskDescription = taskDescription || `Execution from ${path.basename(planFilePath)}`;
       } else {
         console.log('\n--- Phase 1: Planning & Critique ---');
-        const planner = new PlannerService(workspacePath, useWorkspaceResources, isStreaming, telemetry);
-        const critique = new CritiqueService(workspacePath, useWorkspaceResources, isStreaming, telemetry);
+        const planner = new PlannerService(workspacePath, useWorkspaceResources, isStreaming, telemetry, logger);
+        const critique = new CritiqueService(workspacePath, useWorkspaceResources, isStreaming, telemetry, logger);
 
         let loopCount = 0;
         const maxLoops = Number(process.env.MAX_CRITIQUE_LOOPS) || 5;
@@ -252,7 +255,8 @@ async function main() {
       resolvedDockerImage,
       useWorkspaceResources,
       sessionJsonPath,
-      telemetry
+      telemetry,
+      logger
     );
 
     if (hasLangfuse) {

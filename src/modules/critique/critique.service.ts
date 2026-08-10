@@ -3,23 +3,27 @@ import { CritiqueResult } from '../../domain/session.types';
 import { loadPrompt, renderPrompt } from '../../utils/prompt.util';
 import { getAgentModule, getModelRuntime } from '../../infrastructure/agent.module';
 import { LangfuseIntegration } from '../../infrastructure/langfuse.integration';
+import { AgentLogger } from '../../utils/logger.util';
 
 export class CritiqueService {
   private workspacePath: string;
   private useWorkspaceResources: boolean;
   private isStreaming: boolean;
   private telemetry: LangfuseIntegration | null;
+  private logger: AgentLogger;
 
   constructor(
     workspacePath: string = process.cwd(),
     useWorkspaceResources: boolean = false,
     isStreaming: boolean = false,
-    telemetry: LangfuseIntegration | null = null
+    telemetry: LangfuseIntegration | null = null,
+    logger?: AgentLogger
   ) {
     this.workspacePath = workspacePath;
     this.useWorkspaceResources = useWorkspaceResources;
     this.isStreaming = isStreaming;
     this.telemetry = telemetry;
+    this.logger = logger || new AgentLogger(workspacePath);
   }
 
   /**
@@ -62,19 +66,15 @@ export class CritiqueService {
 
     let critiqueFeedback = '';
 
-    // Subscribe to stream the critique response
+    if (this.logger) {
+      this.logger.bindSession(session, 'Critique', this.isStreaming);
+    }
+
+    // Subscribe locally to collect feedback for approval check
     session.subscribe((event: any) => {
       if (event.type === 'message_update') {
         if (event.assistantMessageEvent?.type === 'text_delta') {
-          const delta = event.assistantMessageEvent.delta;
-          critiqueFeedback += delta;
-          if (this.isStreaming) {
-            process.stdout.write(delta);
-          }
-        } else if (event.assistantMessageEvent?.type === 'thinking_delta') {
-          if (this.isStreaming) {
-            process.stdout.write(event.assistantMessageEvent.delta);
-          }
+          critiqueFeedback += event.assistantMessageEvent.delta || '';
         }
       }
     });

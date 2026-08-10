@@ -21,7 +21,7 @@
 - HTTP/REST for external LLM inference and telemetry endpoints.
 
 ## Persistence Model
-- Local file system for intermediate state (e.g., `plan.md`).
+- Local file system for intermediate state (e.g., `plan.md`) and execution logs (`.omniloop/agent.log`, which is generated only when tracing is enabled via `--trace`).
 - Langfuse cloud for session traces and evaluation scores.
 - Local repository folder `resources/pi-agent` to contain and package the custom, in-house agent extensions.
 

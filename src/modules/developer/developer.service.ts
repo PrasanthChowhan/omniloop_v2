@@ -8,6 +8,7 @@ import { TaskStep } from '../../domain/session.types';
 import { loadPrompt, renderPrompt } from '../../utils/prompt.util';
 import { getAgentModule, getModelRuntime } from '../../infrastructure/agent.module';
 import { LangfuseIntegration } from '../../infrastructure/langfuse.integration';
+import { AgentLogger } from '../../utils/logger.util';
 
 export class DeveloperService {
   private workspacePath: string;
@@ -16,19 +17,22 @@ export class DeveloperService {
   private useWorkspaceResources: boolean;
   private sessionCache: any = null;
   private telemetry: LangfuseIntegration | null;
+  private logger: AgentLogger;
 
   constructor(
     workspacePath: string = process.cwd(),
     image?: string,
     useWorkspaceResources: boolean = false,
     sessionPath?: string,
-    telemetry: LangfuseIntegration | null = null
+    telemetry: LangfuseIntegration | null = null,
+    logger?: AgentLogger
   ) {
     this.workspacePath = workspacePath;
     this.dockerService = new DockerService({ workspacePath, image });
     this.sessionPath = sessionPath || path.join(this.workspacePath, '.omniloop', 'session.json');
     this.useWorkspaceResources = useWorkspaceResources;
     this.telemetry = telemetry;
+    this.logger = logger || new AgentLogger(workspacePath);
   }
 
   /**
@@ -240,18 +244,8 @@ export class DeveloperService {
             bindTelemetry(session, `developer - task ${nextTask.id} (attempt ${attempts})`);
           }
 
-          if (isStreaming) {
-            session.subscribe((event: any) => {
-              if (event.type === 'message_update') {
-                if (event.assistantMessageEvent?.type === 'text_delta') {
-                  process.stdout.write(event.assistantMessageEvent.delta);
-                } else if (event.assistantMessageEvent?.type === 'thinking_delta') {
-                  process.stdout.write(event.assistantMessageEvent.delta);
-                }
-              } else if (event.type === 'tool_execution_start') {
-                console.log(`\n[Agent executing tool: ${event.toolName}]`);
-              }
-            });
+          if (this.logger) {
+            this.logger.bindSession(session, `Developer-Task-${nextTask.id}-Attempt-${attempts}`, isStreaming);
           }
 
           const userPrompt = (this.telemetry?.compilePrompt('developer-user', {
